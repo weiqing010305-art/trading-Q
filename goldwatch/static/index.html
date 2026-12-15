@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>金衡 · 黄金看盘</title>
+ <link rel="stylesheet" href="style.css?v=20261215-4">
+ <link rel="stylesheet" href="brief.css?v=20261215-4">
+ <link rel="stylesheet" href="pa.css?v=20261215-4">
+ <link rel="stylesheet" href="ai.css?v=20261215-4">
+ <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f5ca70' d='M0 28l5-11h6L6 28zm9 0l8-18h6l-8 18zm9 0L29 3h3l-8 25z'/%3E%3C/svg%3E">
+</head>
+<body>
+<header>
+ <div class="brand"><svg width="33" height="28" viewBox="0 0 36 30"><path fill="currentColor" d="M0 28l5-11 8-3-6 14zm10 0L18 9l8-3-9 22zm10 0L31 3l5-2-9 27z"/></svg>金衡</div>
+ <nav id="nav"><button data-v="gold" class="on">综合看盘</button><button data-v="flow">足迹与深度</button><button data-v="pa">PA 诊断</button><button data-v="analysis">结构分析</button><button data-v="brief">黄金简报</button><button data-v="replay">历史回放</button></nav>
+ <div class="push"></div><span id="badge">连接中</span><time id="clock"></time><span class="muted bj">北京时间</span>
+ <button id="alarm" class="icon" title="价格提醒" aria-label="价格提醒"></button>
+ <button id="settings" class="icon" title="设置 · 显示与数据源、模型 API" aria-label="设置" aria-haspopup="dialog"></button>
+</header>
+<main>
+ <section id="work">
+  <div id="tools"></div>
+  <div id="chart"><canvas id="price"></canvas><div id="tip" hidden></div><div id="hint"></div></div>
+  <div id="subhead"></div>
+  <div id="sub"><canvas id="delta"></canvas><div id="subtip" hidden></div><div id="paDesk"></div></div>
+ </section>
+ <section id="paPanel" aria-label="PA_Agent 诊断"></section>
+ <section id="insights"></section>
+ <section id="brief" aria-label="黄金简报">
+  <div id="briefTop">
+   <p id="briefText">正在读取黄金各周期的已收盘数据…</p>
+   <div class="flex"><button id="details">数据与口径</button><button id="explain" hidden>本地模型解读</button><button class="on" id="copy">复制简报</button></div>
+  </div>
+  <div id="framePanel">
+   <div class="briefHeading"><b>多周期结构</b><small id="frameLabel"></small><span class="push"></span><small>点击周期查看结构图 ↗</small></div>
+   <div class="matrix labels"><span>周期</span><span>近 40 根走势</span><span>收盘价</span><span>单根涨跌</span><span>市场状态</span><span>ATR 14</span><span>ER 20</span></div>
+   <div id="frames"></div>
+  </div>
+  <div id="macroPanels">
+   <section><div class="briefHeading"><b>美债收益率</b><span class="push"></span><button data-series="real" class="selected">10 年实际</button><button data-series="nominal">10 年名义</button></div><div id="yieldPlot"></div></section>
+   <section><div class="briefHeading"><b>黄金期货净持仓</b><span class="push"></span><small>CFTC · 管理基金</small></div><div id="cotPlot"></div></section>
+  </div>
+  <section id="agenda">
+   <div class="briefHeading"><b>美国经济日历</b><span class="push"></span><small>北京时间</small></div>
+   <div id="upNext"></div>
+   <div class="filters"><button data-period="30" class="selected">未来 30 天</button><button data-period="7">未来 7 天</button><button data-period="-14">过去 14 天</button></div>
+   <div id="events"></div>
+   <div id="quality"></div>
+  </section>
+ </section>
+</main>
+<footer><span id="mtstatus"></span><span id="depthstatus"></span><span id="save"></span><span class="push"></span><span id="notice"></span><span>UTC+8</span></footer>
+<dialog id="modal"></dialog>
+<div id="smcMenu" popover aria-label="结构图层">
+ <strong>结构图层 <small id="smcLayerState">等待图表</small></strong>
+ <label><input type="checkbox" value="confirm">摆动点标在确认棒<small>关闭后标在极值棒</small></label>
+ <label><input type="checkbox" value="pools">等高 / 等低<small>EQH · EQL</small></label>
+ <label><input type="checkbox" value="previous">前日 / 前周高低<small>MT5 日线</small></label>
+ <label><input type="checkbox" value="fib">波段回撤<small>斐波那契分区</small></label>
+ <label><input type="checkbox" value="sessions">交易时段<small>伦敦 · 纽约</small></label>
+ <p>图表时间按伦敦 16–01、纽约 21–06 固定划分，不切换夏令时。H1 及以下悬停查看时段高低。</p>
+</div>
+<dialog id="modelDialog" aria-labelledby="modelTitle"></dialog>
+<script defer src="ai.js"></script>
+<script src="charts.js?v=20261216-6"></script>
+<script src="flow.js"></script>
+<script src="structure.js?v=20261216-5"></script>
+<script src="structure_layers.js?v=20261216-4"></script>
+<script src="brief.js"></script><script src="pa.js"></script>
+<script src="market_settings.js?v=1"></script><script src="dashboard.js?v=feed1"></script>
+</body></html>

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.log
+*.sqlite*
+.env*
+data/
+!goldwatch/vendor/PA_Agent/pa_agent/data/
+runs/
+goldwatch/local/
+*.parquet

@@ -1,0 +1,73 @@
+#brief,.brief main>#work,#brief [hidden]{display:none}
+.brief main{display:block;overflow:auto}
+.brief #brief{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,27vw,470px);grid-template-rows:auto minmax(300px,1.35fr) minmax(224px,1fr);height:100%;min-height:640px}
+#briefTop{display:flex;align-items:center;gap:12px;padding:12px 21px;background:linear-gradient(105deg,#191916,#101720 68%);border-bottom:1px solid var(--line)}
+#briefTop .flex{gap:8px;flex-shrink:0;flex-wrap:wrap}
+#brief small{font-size:12px}
+#briefText{margin:0;flex:1;color:#d2dce7;line-height:1.65}
+#brief button{font-size:13px}
+.briefHeading{display:flex;align-items:center;gap:12px;padding:0 18px;height:44px;border-bottom:1px solid var(--line);background:var(--panel)}
+.briefHeading b{font-size:15px;white-space:nowrap}
+#framePanel{min-width:0;display:grid;grid-template-rows:44px 32px 1fr}
+#frames{display:grid;grid-auto-rows:1fr}
+#brief .matrix{display:grid;grid-template-columns:.45fr 1fr .92fr .79fr 1.15fr .78fr .62fr;align-items:center;text-align:right;gap:13px;padding:0 21px;border-radius:0;width:100%;border-bottom:1px solid var(--line);font:14px var(--num)}
+#brief .matrix.labels{font:12px var(--text)}
+#brief .matrix>*:first-child,#brief .matrix>*:nth-child(2){text-align:left}
+#brief .matrix>*:nth-child(5){font:13px var(--text)}
+.matrix b{color:var(--gold)}
+.matrix svg{height:30px;width:100%}
+#macroPanels{display:grid;grid-template-columns:1fr 1fr}
+#macroPanels>section{min-width:0;display:grid;grid-template-rows:44px 1fr}
+#macroPanels section+section{border-left:1px solid var(--line)}
+#macroPanels .briefHeading{gap:4px}
+#macroPanels button,#agenda button{padding:5px 9px;color:var(--weak)}
+#brief button.selected{background:#362a19;color:var(--gold)}
+#yieldPlot,#cotPlot{padding:12px 18px;display:flex;flex-direction:column;gap:9px}
+.reading,.plotNote{display:flex;align-items:baseline;gap:12px;font:13px var(--num)}
+.reading strong{font-size:24px}
+.reading small,.plotNote span+span{margin-left:auto}
+.trend{flex:1;position:relative;min-height:70px;cursor:crosshair}
+.trend svg{position:absolute;inset:0;width:100%;height:100%}
+.trend i{position:absolute;top:0;background:#141f2f;border:1px solid #435565;border-radius:4px;font:13px var(--num);padding:6px;pointer-events:none}
+.plotNote,#quality{color:var(--weak);font-size:12px}
+#agenda{grid-column:2;grid-row:1/4;border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#upNext{background:linear-gradient(110deg,#1e2328,#111820);padding:16px 20px;display:grid;gap:7px}
+#upNext strong{font-size:20px}
+#upNext span{color:var(--gold);font:14px var(--num)}
+.filters{display:flex;padding:10px;gap:5px;border-block:1px solid var(--line)}
+#events{overflow:auto;flex:1;scrollbar-width:thin}
+.evDate{color:var(--weak);padding:13px 18px 6px;font:12px var(--num)}
+.evRow{display:flex;gap:14px;padding:8px 18px 14px;align-items:center;border-bottom:1px solid var(--line)}
+.evRow b{font:15px var(--num);color:var(--gold)}
+.evRow small{margin-left:auto}
+#quality{padding:12px 16px;line-height:1.6;border-top:1px solid var(--line)}
+@media(max-width:1220px){
+ #brief .matrix{padding:0 11px;gap:7px;font-size:13px}
+ .briefHeading{padding:0 10px}
+ #yieldPlot,#cotPlot{padding:10px}
+ .reading{gap:6px;font-size:12px;flex-wrap:wrap}
+ .reading strong{font-size:20px}
+ #briefTop{padding:12px}
+ #macroPanels button{font-size:12px;padding:5px}
+ .brief #brief{grid-template-columns:minmax(0,1fr) 314px}
+}
+@media(max-width:1030px){
+ header nav{gap:0;margin:0}
+ header nav button,header nav button.on{padding:0 7px;font-size:13px}
+ .brief #brief{display:block}
+ #brief .matrix{height:45px}
+ #brief .matrix.labels{height:32px}
+ #agenda{border:none}
+ .trend{min-height:116px}
+}
+@media(max-width:700px){
+ header{height:auto;min-height:74px;flex-wrap:wrap}
+ header nav{order:8;width:100%;height:36px;justify-content:space-evenly}
+ header nav button,header nav button.on{padding:0 3px;font-size:12px}
+ #macroPanels{display:block}
+ #brief .matrix{grid-template-columns:.55fr 1fr .85fr 1.45fr .8fr;gap:4px;font-size:12px;padding:0 7px}
+ #brief .matrix>*:nth-child(2),#brief .matrix>*:nth-child(7),#framePanel .briefHeading small:last-child{display:none}
+ #brief .matrix>*:nth-child(5){font-size:11px}
+ #briefTop{flex-direction:column;align-items:flex-start}
+ #briefText{font-size:13px}
+}

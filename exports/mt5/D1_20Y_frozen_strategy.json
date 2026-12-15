@@ -1,0 +1,15 @@
+{
+  "vocab_version": "v9217a2c0d91a",
+  "symbol": "XAUUSD",
+  "timeframe": "D1",
+  "formula": [
+    60,
+    75,
+    113,
+    48,
+    85,
+    18,
+    96,
+    126
+  ]
+}

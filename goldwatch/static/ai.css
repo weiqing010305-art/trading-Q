@@ -1,0 +1,46 @@
+#aiBar{border-bottom:1px solid var(--line);background:#10171f;overflow-wrap:anywhere}
+#aiBar button,#aiBar select{font-size:13px;padding:6px 9px}
+#aiBar h3 button{padding:0}
+#aiBar select{min-width:0;flex:1}
+.aiControls,.aiReport,.aiPrevious{padding:10px 16px;font-size:13px;line-height:1.6}
+.aiActions,.aiAuto,#aiBar .flex{display:flex;align-items:center;gap:8px;margin:7px 0;flex-wrap:wrap}
+.aiMeta,#aiBar summary{color:var(--weak);font-size:12px}
+#aiBar summary,.aiAuto{cursor:pointer}
+.aiReport{border-top:1px solid var(--line);background:#0c131c}
+.aiReport h4{color:var(--gold);margin:14px 0 4px;font-size:14px}
+.aiReport p,.aiReport ul{margin:6px 0;white-space:pre-wrap}
+.aiReport ul{padding-left:18px}
+.aiReport .aiLine{grid-template-columns:64px 40px 1fr}
+.aiReport .aiLine span{grid-column:1/-1}
+#aiQuestion{width:100%;padding:8px;cursor:text}
+.aiPrevious>.aiReport{padding:8px 0}
+#modelDialog{padding:0;width:650px;max-width:94vw;max-height:90dvh;overflow:hidden}
+#modelDialog .aiHead{padding:15px 20px;background:#141e2a;border-bottom:1px solid var(--line)}
+#modelDialog .aiHead h3{font-size:17px}
+#aiBody{padding:12px 22px 18px;max-height:calc(90dvh - 70px);overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere}
+#aiBody .flex{gap:6px;flex-wrap:wrap}
+.settingsTabs{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.settingsTabs button{color:var(--weak);padding:7px 2px 11px;border-radius:0;border-bottom:2px solid transparent}
+.settingsTabs button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+
+#aiBody .line label{padding:0}
+#aiBody label{display:flex;align-items:center;gap:12px;padding:10px 0}
+#aiBody select,#aiBody input{padding:9px;min-width:120px;width:auto;flex:1;font:14px var(--text)}
+#aiBody p,#aiBody li{font-size:14px;white-space:pre-wrap;line-height:1.7}
+#aiBody .aiAnchor,#aiBody .gold,#aiBody summary{color:var(--gold)}
+#aiBody .down,#aiError{color:var(--down)}
+#aiError:empty{display:none}
+#aiBody #aiBase[readonly]{color:var(--weak)}
+#aiBody #aiNote,#aiBody .aiEndpoint{font-size:12px;margin:0 0 6px}
+#aiBody #aiFetched{width:100%;margin-bottom:12px}
+#aiBody #aiNote,#aiBody #aiBase,#aiBody #aiModel{overflow-wrap:anywhere}
+#aiBody #aiModel{min-width:0}
+#aiBody #aiClear:disabled{cursor:default}
+#aiBody [hidden]{display:none}
+#aiBody summary{cursor:pointer;font-size:13px}
+#aiBody h4{border-top:1px solid var(--line);padding-top:15px;margin:18px 0 8px;font-size:16px}
+#aiBody ul{padding-left:22px}
+#aiBody li{margin:5px 0}
+.aiStages,.aiWait{display:flex;justify-content:space-between;align-items:center;padding:13px;background:#152332;color:#b6d6ef;gap:6px}
+.aiLine{display:grid;grid-template-columns:67px 40px 1fr;gap:8px;padding:10px 0;border-bottom:1px solid var(--line);line-height:1.65}
+@media(max-width:580px){#aiBody{padding:9px 12px}.aiStages{font-size:12px}.aiLine{grid-template-columns:70px 1fr}.aiLine span{grid-column:1/-1}}

@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+numpy
+pandas
+pyarrow
+torch
+MetaTrader5
+requests
+tzdata
+cryptography

@@ -1,0 +1,316 @@
+'use strict';
+// Every observation is a broker quote. The two columns are bid down/up ticks.
+function flowRange(){
+ const end=S.cursor||(S.last?S.last+1:Math.floor(S.now));
+ const auto= S.foot?300:900;
+ return [end-(S.minutes?S.minutes*60:auto),end]
+}
+function flowBuckets(moves,start,end,seconds,increment){
+ const first=Math.floor(start/seconds)*seconds;
+ const bars=Array.from({length:Math.ceil((end-first)/seconds)},(_,i)=>({
+  time:first+i*seconds,rows:new Map(),count:0,delta:0
+ }));
+ const profile=new Map();
+ for(const [t,p,dir] of moves){
+  if(t<start||t>=end)continue;
+  const b=bars[Math.floor((t-first)/seconds)],k=Math.floor(Math.round(p*100)/increment);
+  if(!b.count){b.open=b.high=b.low=p}
+  b.high=Math.max(b.high,p);b.low=Math.min(b.low,p);b.close=p;
+  b.count++;b.delta+=dir;
+  if(!b.rows.has(k))b.rows.set(k,{down:0,up:0,flat:0,n:0});
+  const row=b.rows.get(k);
+  row[dir>0?'up':dir<0?'down':'flat']++;row.n++;
+  profile.set(k,(profile.get(k)||0)+1)
+ }
+ return {bars,profile}
+}
+// A zoom selects whole columns from the existing time grid. Keep seconds fixed
+// across the rendering switch so each footprint describes the original candle.
+const footprintWidth=56;
+function flowLayout(W){
+ const [from,until]=flowRange(),axis=W-72;
+ const profileWidth=S.profile?clamp(axis*.115,36,155):0;
+ const right=axis-profileWidth-6,left=8,width=right-left;
+ const target=(until-from)/Math.max(2,Math.floor(width/(S.foot?61:6)));
+ const zoom=S.flowZoom;
+ const seconds=zoom?.seconds||[1,2,3,5,10,15,20,30,45,60,90,120,180,240,300,600,900,1200,1800].find(v=>v>=target)||1800;
+ const earliest=Math.floor(from/seconds)*seconds,total=Math.ceil((until-earliest)/seconds);
+ const count=Math.min(zoom?.count??total,total),latest=earliest+(total-count)*seconds;
+ const first=clamp(zoom?.first??latest,earliest,latest);
+ const start=Math.max(from,first),end=Math.min(until,first+count*seconds);
+ const dx=width/count,foot=S.foot||Boolean(zoom&&dx>=footprintWidth);
+ return {start,end,seconds,left,right,axis,profileWidth,dx,first,count,total,earliest,latest,foot}
+}
+function flowWindow(g,count,first){
+ if(count>=g.total)return null;
+ const max=g.earliest+(g.total-count)*g.seconds;
+ // At the right edge continue following the newest data. Else keep absolute time.
+ return {seconds:g.seconds,count,first:first>=max?null:Math.max(g.earliest,first)}
+}
+function zoomFlowAt(g,x,factor){
+ const width=g.right-g.left;
+ const indexAt=n=>clamp(Math.floor((x-g.left)/(width/n)),0,n-1);
+ const minimum=Math.max(2,Math.ceil(width/134));
+ const count=clamp(Math.round(g.count/factor),Math.min(minimum,g.total),g.total);
+ const index=indexAt(g.count),next=indexAt(count);
+ return flowWindow(g,count,g.first+(index-next)*g.seconds)
+}
+function zoomFlow(factor,x){
+ const g=flowLayout($('price').clientWidth);
+ if(factor==='toggle'){
+  if(g.foot)factor='reset';
+  else factor=g.count/Math.max(2,Math.floor((g.right-g.left)/72))
+ }
+ S.flowZoom=factor==='reset'?null:zoomFlowAt(g,x??(g.left+g.right)/2,factor);
+ draw()
+}
+function syncFlowTools(g){
+ const tools=$('tools'),find=key=>tools.querySelector('[data-c="'+key+'"]');
+ find('heat').classList.toggle('on',!g.foot);
+ find('foot').classList.toggle('on',g.foot);
+ find('bands').disabled=g.foot;
+ find('zoomReset').disabled=!S.flowZoom;
+ find('zoomOut').disabled=!S.flowZoom;
+ find('zoomIn').disabled=g.count<=Math.max(2,Math.ceil((g.right-g.left)/134))
+}
+// Most frequently weighted price on each side of a time block. The strip
+// connects first and last sightings, never across a gap in snapshot coverage.
+function depthClusters(snaps,block,increment){
+ const zones=[];
+ let group,previous;
+ function finish(){
+  if(!group)return;
+  for(const levels of group){
+   const best=Array.from(levels.values()).filter(z=>z.hits>=3).sort((a,b)=>b.total-a.total)[0];
+   if(best)zones.push(best)
+  }
+ }
+ for(const [t,sides] of snaps){
+  if(!group||t-previous>1||Math.floor(previous/block)!==Math.floor(t/block)){
+   finish();group=[new Map(),new Map()]
+  }
+  previous=t;
+  sides.forEach((levels,side)=>{
+   for(const [p,q] of levels){
+    const k=Math.floor(Math.round(p*100)/increment),map=group[side];
+    if(!map.has(k))map.set(k,{side,center:(k+.5)*increment/100,first:t,hits:0,total:0});
+    const z=map.get(k);
+    if(z.last!==t)z.hits++;
+    z.last=t;z.total+=q
+   }
+  })
+ }
+ finish();
+ return zones
+}
+function drawDepth(ctx,snaps,g){
+ const {x,y,seconds,dx,bars,top,bottom}=g,{box,line}=ctx;
+ const peak=snaps.reduce((v,r)=>Math.max(v,...r[1].flat().map(a=>a[1])),1);
+ // One sample only covers one second. Never carry a quote across missing frames.
+ const levels=new Map(),thickness=clamp((bottom-top)/85,3,8);
+ for(const [t,sides] of snaps){
+  const u=x((t-bars[0].time)/seconds-.5),w=dx/seconds;
+  for(let i=0;i<2;i++)for(const [p,q] of sides[i]){
+   const row=Math.round(y(p)/thickness),k=i+':'+row;
+   const prev=levels.get(k);
+   if(prev&&prev.end>=u-.01&&prev.q===q)prev.end=u+w;
+   else{
+    const span={i,row,q,start:u,end:u+w};
+    levels.set(k,span);g.bands.push(span)
+   }
+  }
+ }
+ for(const {i,row,q,start,end} of g.bands){
+  const alpha=.025+.24*(q/peak)**1.8;
+  box(start,row*thickness-thickness/2,Math.max(.65,end-start),thickness,(i?'rgba(13,190,53,':'rgba(228,44,25,')+alpha+')')
+ }
+ if(S.bands){
+  for(const z of depthClusters(snaps,Math.max(30,(g.end-g.start)/6),g.increment*2)){
+   const x0=x((z.first-bars[0].time)/seconds-.5);
+   const x1=x((z.last+1-bars[0].time)/seconds-.5);
+   const yy=y(z.center);
+   box(x0,yy-4,x1-x0,8,z.side?'#14ad2c94':'#e0362299')
+  }
+ }
+ let ema,prev;
+ bars.forEach((b,i)=>{
+  if(!b.count){prev=null;ema=null;return}
+  const xx=x(i),color=b.close>=b.open?'#3cbe60':'#ed3730';
+  line(xx,y(b.high),xx,y(b.low),'#e7eaee',1);
+  const w=Math.max(1,dx*.58);
+  box(xx-w/2,Math.min(y(b.open),y(b.close)),w,Math.max(1.4,Math.abs(y(b.close)-y(b.open))),color);
+  ema=ema==null?b.close:ema+(b.close-ema)*2/21;
+  if(prev)line(prev[0],prev[1],xx,y(ema),'#f75f9c',1.2,[3,2]);
+  prev=[xx,y(ema)]
+ });
+ if(!bars.some(b=>b.count)){
+  let last;
+  for(const [t,sides] of snaps){
+   const point=[x((t-bars[0].time)/seconds-.5),y(sides[1][0][0])];
+   if(last&&t-last[2]<=2)line(last[0],last[1],...point,'#fff',1.4);
+   last=[...point,t]
+  }
+ }
+}
+function drawBubbles(ctx,g){
+ const {c}=ctx,{bars,x,y,increment}=g,points=[];
+ for(const [i,b] of bars.entries()){
+  let best;
+  for(const [k,row] of b.rows){
+   const delta=row.up-row.down,score=Math.abs(delta);
+   if(score>=2&&(!best||score>best.score))best={i,k,score,delta}
+  }
+  if(best)points.push(best)
+ }
+ points.sort((a,b)=>b.score-a.score);
+ const drawn=[];
+ for(const p of points){
+  if(drawn.length>=Math.ceil(bars.length*(g.foot ? .24 : .13)))break;
+  const r=(g.foot?24:33)*Math.pow(p.score/points[0].score,2.2)+4;
+  const cx=x(p.i),cy=y((p.k+.5)*increment/100);
+  if(drawn.some(d=>Math.hypot(cx-d.cx,cy-d.cy)<(d.r+r)*.78))continue;
+  drawn.push({cx,cy,r});
+  c.beginPath();c.arc(cx,cy,r,0,Math.PI*2);
+  c.fillStyle=p.delta>0?'#00bdd758':'#f52e4c60';c.fill();
+  c.strokeStyle=p.delta>0?'#8beef4a6':'#ffa1b2a6';c.lineWidth=1;c.stroke()
+ }
+}
+function drawFootprint(ctx,g,numbers){
+ const {c,line,box,text}=ctx,{bars,x,y,dx,increment}=g;
+ const dy=y(0)-y(increment/100),w=Math.min(72,dx-5);
+ bars.forEach((b,i)=>{
+  if(!b.count)return;
+  const xx=x(i),high=Math.floor(Math.round(b.high*100)/increment),low=Math.floor(Math.round(b.low*100)/increment);
+  const yy=y((high+1)*increment/100),height=(high-low+1)*dy;
+  const up=b.close>=b.open,col=up?'#54ca64':'#ff6049';
+  const max=Math.max(...Array.from(b.rows.values(),r=>r.n));
+  if(!numbers)box(xx-w/2,yy,w,height,up?'#164121d9':'#531e1bd9');
+  for(const [k,r] of b.rows){
+   const top=y((k+1)*increment/100),mid=top+dy/2,poc=r.n===max;
+   const closed=k===Math.floor(Math.round(b.close*100)/increment);
+   const emphasis=Math.max(r.up,r.down)>=3*Math.max(1,Math.min(r.up,r.down));
+   if(!numbers){
+    if(poc||closed)box(xx-w/2,top,w,dy,poc?'#a5a5a9':'#b79012');
+    else if(emphasis)box(xx+(r.up>r.down?0:-w/2),top,w/2,dy,r.up>r.down?'#098628':'#a62527');
+    continue
+   }
+   const size=Math.max(9,Math.min(13,dy-2,Math.floor((w/2-3)/(.57*String(Math.max(r.down,r.up)).length))));
+   const color=poc?'#131417':'#f7f8fb';
+   text(String(r.down),xx-w/4,mid,color,'center',size);
+   text(String(r.up),xx+w/4,mid,color,'center',size)
+  }
+  if(!numbers)return;
+  line(xx,yy,xx,yy+height,'#ffffff55',1);
+  c.strokeStyle=col;c.lineWidth=1.3;c.strokeRect(xx-w/2,yy,w,height);
+  text(String(b.count),xx,yy-10,'#e4e6ec','center',12);
+  text((b.delta>0?'+':'')+b.delta,xx,yy+height+10,b.delta>0?'#65e17b':b.delta<0?'#ff7363':INK,'center',12)
+ })
+}
+function drawProfile(ctx,g,last){
+ const {box,line,text}=ctx,{axis,profileWidth,profile,y,increment}=g;
+ if(!profileWidth||!profile.size)return;
+ const peak=Math.max(...profile.values()),h=Math.max(1.5,y(0)-y(increment/100)-.7);
+ for(const [k,n] of profile){
+  const p=(k+.5)*increment/100,yy=y(p),len=n/peak*profileWidth;
+  box(axis-len,yy-h/2,len,h,n===peak?'#f5d062':p>last?'#c689b3':'#22a7bb');
+  if(n===peak)line(axis-len,yy,axis,yy,'#fff3ab',1)
+ }
+ if(axis>375)text('报价次数',axis-2,16,'#c6c7d1','right',11)
+}
+function heatView(ctx){
+ const {W,H,c,text,line,box}=ctx;
+ const g=flowLayout(W),{start,end,left,right,axis,seconds,foot,dx}=g;
+ syncFlowTools(g);
+ const top=39,bottom=H-31;
+ const snaps=S.depth.filter(r=>r[0]>=start&&r[0]<end);
+ let lo=Infinity,hi=-Infinity;
+ for(const [t,p] of S.moves)if(t>=start&&t<end){lo=Math.min(lo,p);hi=Math.max(hi,p)}
+ if(!foot)for(const [,sides] of snaps){
+  lo=Math.min(lo,sides[1].at(-1)[0]);hi=Math.max(hi,sides[0].at(-1)[0])
+ }
+ S.flowModel=null;
+ if(!Number.isFinite(lo)){
+  $('hint').textContent='本时段暂无'+(foot?'逐笔报价':'记录')+'，可点「最近记录」查看回放';
+  $('tip').hidden=true;return
+ }
+ const span=Math.max(.1,hi-lo),pad=span*(foot ? .14 : .08);
+ const increment=Math.max(1,Math.ceil(100*(span+2*pad)*(foot?15:4)/(bottom-top)));
+ const {bars,profile}=flowBuckets(S.moves,start,end,seconds,increment);
+ const x=i=>left+(i+.5)*dx;
+ const {y,tag}=scale(ctx,lo-pad,hi+pad,top,bottom,axis);
+ Object.assign(g,{bars,profile,increment,x,y,dx,top,bottom,bands:[]});
+ S.flowModel=g;
+ const last=bars.findLast(b=>b.count)?.close??snaps.at(-1)[1][1][0][0];
+ const interval=Math.max(1,Math.ceil(85/dx));
+ bars.forEach((b,i)=>{
+  if(i%interval)return;
+  line(x(i),top,x(i),bottom,'#313135',.8);
+  text(tm(b.time),Math.max(33,x(i)),H-13,'#b2b4bb','center',11)
+ });
+ c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
+ if(!foot)drawDepth(ctx,snaps,g);
+ else drawFootprint(ctx,g,false);
+ if(S.bubbles)drawBubbles(ctx,g);
+ if(foot)drawFootprint(ctx,g,true);
+ c.restore();
+ if(S.profile)drawProfile(ctx,g,last);
+ tag(last,'#ecc949');
+ text(foot?'报价足迹   ↓ 下调  |  上调 ↑':'市场深度   卖盘 / 买盘',10,16,'#f1f2f6','left',13);
+ if(right>420)text(seconds+' 秒 / 列  ·  '+(foot?px(increment/100)+' 美元 / 格':snaps.length+' 帧'),234,16,INK);
+ if(right>690){
+  if(foot)text('灰底 最密价   金底 收盘价',470,16,'#d3c3ac');
+  else{
+   text('EMA 20',470,16,'#ff7fba');
+   if(S.bubbles){text('● 上调偏多',546,16,'#53dbe0');text('● 下调偏多',640,16,'#fa7d84')}
+  }
+ }
+ if(right>940||foot&&right>830){
+  const hint=S.flowZoom?(g.first===g.latest?'跟随末端':tm(start)+' – '+tm(end))+' · '+g.count+' 列':foot?'':'滚轮放大看足迹';
+  text(hint,right-5,16,INK,'right',11)
+ }
+ const pos=S.mouse,pointer=pos||(!S.full&&S.submouse);
+ if(pointer&&pointer.x>=left&&pointer.x<right){
+  g.hover=clamp(Math.floor((pointer.x-left)/dx),0,bars.length-1);
+  if(!pos)timeGuide(ctx,x(g.hover))
+ }
+ if(!pos)return;
+ cross(ctx,pos,g.hover==null?pos.x:x(g.hover));
+ const price=lo-pad+(bottom-pos.y)*(span+2*pad)/(bottom-top);
+ const key=Math.floor(price*100/increment);
+ const bin=px(key*increment/100)+' – '+px((key+1)*increment/100);
+ if(pos.x>right){
+  tooltip('tip',pos,[bin,'报价次数 '+(profile.get(key)||0)]);return
+ }
+ const b=bars[clamp(Math.floor((pos.x-left)/dx),0,bars.length-1)],r=b.rows.get(key);
+ const info=[tm(b.time)+'  '+bin,'下调 '+(r?.down||0)+'   上调 '+(r?.up||0)+'   持平 / 未定 '+(r?.flat||0),
+  '本列报价 '+b.count+'   净上调 '+b.delta];
+ if(!foot){
+  const t=bars[0].time+(pos.x-left)/dx*seconds;
+  const snap=snaps.findLast(s=>s[0]<=t);
+  if(snap&&t-snap[0]<1){
+   const nearest=snap[1].flat().reduce((a,d)=>Math.abs(d[0]-price)<Math.abs(a[0]-price)?d:a);
+   info.push('最近盘口档位 '+px(nearest[0])+'   量 '+fmt(nearest[1],2))
+  }else info.push('本秒无盘口快照')
+ }
+ tooltip('tip',pos,info)
+}
+function flowDelta(ctx){
+ const {H,W,line,box,text}=ctx,g=S.flowModel;
+ const zero=H/2+7;
+ text('买价净变动次数  ·  上调 − 下调',12,14,'#dddfe7');
+ text(W>510?'MT5 报价统计，非成交量':'非成交量',W-12,14,'#e2bf69','right');
+ if(!g){$('subtip').hidden=true;return}
+ const peak=Math.max(1,...g.bars.map(b=>Math.abs(b.delta)));
+ line(g.left,zero,g.axis,zero,'#85858b');
+ for(const d of [-1,1])text(String(d*peak),W-9,zero-d*(H/2-30),INK,'right',11);
+ g.bars.forEach((b,i)=>{
+  const w=Math.max(1,g.dx*.72);
+  if(b.count)box(g.x(i)-w/2,zero,w,-(H/2-30)*b.delta/peak,b.delta>0?'#42ca52':'#ed443b')
+ });
+ const p=S.submouse,i=g.hover;
+ if(i==null){$('subtip').hidden=true;return}
+ const b=g.bars[i];
+ if(p){
+  cross(ctx,p,g.x(i));tooltip('subtip',p,[tm(b.time),'报价次数 '+b.count,'净上调 '+b.delta])
+ }else timeGuide(ctx,g.x(i))
+}
