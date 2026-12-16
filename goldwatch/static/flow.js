@@ -1,16 +1,66 @@
 'use strict';
 // Every observation is a broker quote. The two columns are bid down/up ticks.
+function periodLabel(n){
+ return !n?'自动':n<60?n+'秒':n<3600?n/60+'m':n/3600+'h'
+}
+function flowControls(){
+ const select=(id,label,options,format)=>'<label class="muted">'+label+' <select id="'+id+'" aria-label="'+label+'">'+
+  options.map(n=>'<option value="'+n+'" '+(S[id]===n?'selected':'')+'>'+format(n)+'</option>').join('')+'</select></label>';
+ if(!S.foot)return select('depthSeconds','每列',[0,1,3,5,10,30,60,300,900],periodLabel)+
+  select('minutes','范围',[5,15,30,60,240],n=>periodLabel(n*60));
+ return '<small>周期</small>'+[60,180,300,900,1800,3600].map(n=>btn('period'+n,periodLabel(n),S.footSeconds===n)).join('')+
+  select('footCount','显示',[20,50,100,200],n=>n+' 根')
+}
 function flowRange(){
  const end=S.cursor||(S.last?S.last+1:Math.floor(S.now));
- const auto= S.foot?300:900;
- return [end-(S.minutes?S.minutes*60:auto),end]
+ if(S.foot)return [(Math.ceil(end/S.footSeconds)-S.footCount)*S.footSeconds,end];
+ return [end-S.minutes*60,end]
 }
-function flowBuckets(moves,start,end,seconds,increment){
+// Split on the first full candle in the rolling hour of raw quotes.
+function historyRange(){
+ const [start,end]=flowRange(),period=S.footSeconds;
+ return {start,stop:Math.ceil((end-3600)/period)*period,period}
+}
+async function loadFootHistory(){
+ if(S.page!=='flow'||!S.foot||!S.last)return;
+ const {start,stop,period}=historyRange();
+ if(stop<=start){S.footHistory=null;return}
+ const old=S.footHistory;
+ if(old?.period===period&&old.start===start&&old.stop===stop&&(!old.failed||Date.now()<old.retry))return;
+ const reuse=old?.ready&&old.period===period&&old.start<=start&&old.stop>start&&old.stop<=stop;
+ const from=reuse?old.stop:start;
+ const cache=S.footHistory={start,stop,period,bars:reuse?old.bars.filter(b=>b.time>=start):[]};
+ try{
+  if(stop>from){
+   const bars=await get('footprint?period='+period+'&stop='+stop+'&count='+(stop-from)/period);
+   cache.bars.push(...bars)
+  }
+  cache.ready=true
+ }catch{
+  cache.failed=true;cache.retry=Date.now()+30000;
+  if(S.footHistory===cache&&S.foot)notify('扩展历史读取失败，请确认已重启本地服务')
+ }
+ if(S.footHistory===cache&&S.page==='flow'&&S.foot)draw()
+}
+function flowBuckets(moves,start,end,seconds,increment,history=[]){
  const first=Math.floor(start/seconds)*seconds;
  const bars=Array.from({length:Math.ceil((end-first)/seconds)},(_,i)=>({
   time:first+i*seconds,rows:new Map(),count:0,delta:0
  }));
  const profile=new Map();
+ for(const candle of history){
+  if(candle.time<start||candle.time>=end)continue;
+  const b=bars[(candle.time-first)/seconds];
+  b.open=candle.open;b.high=candle.high;b.low=candle.low;b.close=candle.close;
+  for(const [price,down,flat,up] of candle.rows){
+   const k=Math.floor(Math.round(price*100)/increment),n=down+flat+up;
+   if(!b.rows.has(k))b.rows.set(k,{down:0,up:0,flat:0,n:0});
+   const row=b.rows.get(k);
+   row.down+=down;row.up+=up;row.flat+=flat;row.n+=n;
+   b.count+=n;b.delta+=up-down;
+   profile.set(k,(profile.get(k)||0)+n)
+  }
+ }
  for(const [t,p,dir] of moves){
   if(t<start||t>=end)continue;
   const b=bars[Math.floor((t-first)/seconds)],k=Math.floor(Math.round(p*100)/increment);
@@ -26,14 +76,14 @@ function flowBuckets(moves,start,end,seconds,increment){
 }
 // A zoom selects whole columns from the existing time grid. Keep seconds fixed
 // across the rendering switch so each footprint describes the original candle.
-const footprintWidth=56;
+const footprintWidth=56,numberWidth=46;
 function flowLayout(W){
  const [from,until]=flowRange(),axis=W-72;
  const profileWidth=S.profile?clamp(axis*.115,36,155):0;
  const right=axis-profileWidth-6,left=8,width=right-left;
  const target=(until-from)/Math.max(2,Math.floor(width/(S.foot?61:6)));
  const zoom=S.flowZoom;
- const seconds=zoom?.seconds||[1,2,3,5,10,15,20,30,45,60,90,120,180,240,300,600,900,1200,1800].find(v=>v>=target)||1800;
+ const seconds=zoom?.seconds||(S.foot?S.footSeconds:S.depthSeconds)||[1,2,3,5,10,15,20,30,45,60,90,120,180,240,300,600,900,1200,1800].find(v=>v>=target)||1800;
  const earliest=Math.floor(from/seconds)*seconds,total=Math.ceil((until-earliest)/seconds);
  const count=Math.min(zoom?.count??total,total),latest=earliest+(total-count)*seconds;
  const first=clamp(zoom?.first??latest,earliest,latest);
@@ -58,17 +108,15 @@ function zoomFlowAt(g,x,factor){
 function zoomFlow(factor,x){
  const g=flowLayout($('price').clientWidth);
  if(factor==='toggle'){
-  if(g.foot)factor='reset';
-  else factor=g.count/Math.max(2,Math.floor((g.right-g.left)/72))
+  if(g.foot&&(!S.foot||S.flowZoom))factor='reset';
+  else factor=Math.max(1,g.count/Math.max(1,Math.floor((g.right-g.left)/72)))
  }
- S.flowZoom=factor==='reset'?null:zoomFlowAt(g,x??(g.left+g.right)/2,factor);
+ S.flowZoom=factor==='reset'?null:zoomFlowAt(g,x??(g.first===g.latest?g.right:(g.left+g.right)/2),factor);
  draw()
 }
 function syncFlowTools(g){
  const tools=$('tools'),find=key=>tools.querySelector('[data-c="'+key+'"]');
- find('heat').classList.toggle('on',!g.foot);
- find('foot').classList.toggle('on',g.foot);
- find('bands').disabled=g.foot;
+ if(!S.foot)find('bands').disabled=g.foot;
  find('zoomReset').disabled=!S.flowZoom;
  find('zoomOut').disabled=!S.flowZoom;
  find('zoomIn').disabled=g.count<=Math.max(2,Math.ceil((g.right-g.left)/134))
@@ -177,7 +225,7 @@ function drawBubbles(ctx,g){
 }
 function drawFootprint(ctx,g,numbers){
  const {c,line,box,text}=ctx,{bars,x,y,dx,increment}=g;
- const dy=y(0)-y(increment/100),w=Math.min(72,dx-5);
+ const dy=y(0)-y(increment/100),w=Math.min(82,dx*.92);
  bars.forEach((b,i)=>{
   if(!b.count)return;
   const xx=x(i),high=Math.floor(Math.round(b.high*100)/increment),low=Math.floor(Math.round(b.low*100)/increment);
@@ -186,15 +234,15 @@ function drawFootprint(ctx,g,numbers){
   const max=Math.max(...Array.from(b.rows.values(),r=>r.n));
   if(!numbers)box(xx-w/2,yy,w,height,up?'#164121d9':'#531e1bd9');
   for(const [k,r] of b.rows){
-   const top=y((k+1)*increment/100),mid=top+dy/2,poc=r.n===max;
+   const top=y((k+1)*increment/100),mid=top+dy/2,poc=(!S.foot||S.showPoc)&&r.n===max;
    const closed=k===Math.floor(Math.round(b.close*100)/increment);
-   const emphasis=Math.max(r.up,r.down)>=3*Math.max(1,Math.min(r.up,r.down));
+   const emphasis=(!S.foot||S.showImbalance)&&Math.max(r.up,r.down)>=3*Math.max(1,Math.min(r.up,r.down));
    if(!numbers){
     if(poc||closed)box(xx-w/2,top,w,dy,poc?'#a5a5a9':'#b79012');
     else if(emphasis)box(xx+(r.up>r.down?0:-w/2),top,w/2,dy,r.up>r.down?'#098628':'#a62527');
     continue
    }
-   const size=Math.max(9,Math.min(13,dy-2,Math.floor((w/2-3)/(.57*String(Math.max(r.down,r.up)).length))));
+   const size=Math.max(8,Math.min(13,dy-2,Math.floor((w/2-2)/(.61*String(Math.max(r.down,r.up)).length))));
    const color=poc?'#131417':'#f7f8fb';
    text(String(r.down),xx-w/4,mid,color,'center',size);
    text(String(r.up),xx+w/4,mid,color,'center',size)
@@ -203,7 +251,7 @@ function drawFootprint(ctx,g,numbers){
   line(xx,yy,xx,yy+height,'#ffffff55',1);
   c.strokeStyle=col;c.lineWidth=1.3;c.strokeRect(xx-w/2,yy,w,height);
   text(String(b.count),xx,yy-10,'#e4e6ec','center',12);
-  text((b.delta>0?'+':'')+b.delta,xx,yy+height+10,b.delta>0?'#65e17b':b.delta<0?'#ff7363':INK,'center',12)
+  if(!S.foot||S.showDelta)text((b.delta>0?'+':'')+b.delta,xx,yy+height+10,b.delta>0?'#65e17b':b.delta<0?'#ff7363':INK,'center',12)
  })
 }
 function drawProfile(ctx,g,last){
@@ -222,43 +270,48 @@ function heatView(ctx){
  const g=flowLayout(W),{start,end,left,right,axis,seconds,foot,dx}=g;
  syncFlowTools(g);
  const top=39,bottom=H-31;
+ const cache=S.foot?S.footHistory:null;
+ const boundary=S.foot?historyRange().stop:start;
+ const history=cache?.period===seconds?cache.bars.filter(b=>b.time>=start&&b.time<end&&b.time<boundary):[];
+ const moves=S.foot?S.moves.filter(r=>r[0]>=boundary):S.moves;
  const snaps=S.depth.filter(r=>r[0]>=start&&r[0]<end);
  let lo=Infinity,hi=-Infinity;
- for(const [t,p] of S.moves)if(t>=start&&t<end){lo=Math.min(lo,p);hi=Math.max(hi,p)}
+ for(const b of history){lo=Math.min(lo,b.low);hi=Math.max(hi,b.high)}
+ for(const [t,p] of moves)if(t>=start&&t<end){lo=Math.min(lo,p);hi=Math.max(hi,p)}
  if(!foot)for(const [,sides] of snaps){
   lo=Math.min(lo,sides[1].at(-1)[0]);hi=Math.max(hi,sides[0].at(-1)[0])
  }
  S.flowModel=null;
  if(!Number.isFinite(lo)){
-  $('hint').textContent='本时段暂无'+(foot?'逐笔报价':'记录')+'，可点「最近记录」查看回放';
+  $('hint').textContent=cache?.failed?'扩展历史读取失败':cache&&!cache.ready?'正在读取本地足迹…':'本时段暂无'+(foot?'逐笔报价':'记录')+'，可点「最近记录」查看回放';
   $('tip').hidden=true;return
  }
  const span=Math.max(.1,hi-lo),pad=span*(foot ? .14 : .08);
  const increment=Math.max(1,Math.ceil(100*(span+2*pad)*(foot?15:4)/(bottom-top)));
- const {bars,profile}=flowBuckets(S.moves,start,end,seconds,increment);
+ const {bars,profile}=flowBuckets(moves,start,end,seconds,increment,history);
  const x=i=>left+(i+.5)*dx;
  const {y,tag}=scale(ctx,lo-pad,hi+pad,top,bottom,axis);
  Object.assign(g,{bars,profile,increment,x,y,dx,top,bottom,bands:[]});
  S.flowModel=g;
  const last=bars.findLast(b=>b.count)?.close??snaps.at(-1)[1][1][0][0];
- const interval=Math.max(1,Math.ceil(85/dx));
+ const interval=Math.max(1,Math.ceil((end-start>=86400?100:85)/dx));
  bars.forEach((b,i)=>{
   if(i%interval)return;
   line(x(i),top,x(i),bottom,'#313135',.8);
-  text(tm(b.time),Math.max(33,x(i)),H-13,'#b2b4bb','center',11)
+  text(seconds>=60?(end-start>=86400?dt(b.time).slice(5,16):hh(b.time)):tm(b.time),Math.max(38,x(i)),H-13,'#b2b4bb','center',11)
  });
  c.save();c.beginPath();c.rect(left,top,right-left,bottom-top);c.clip();
  if(!foot)drawDepth(ctx,snaps,g);
  else drawFootprint(ctx,g,false);
  if(S.bubbles)drawBubbles(ctx,g);
- if(foot)drawFootprint(ctx,g,true);
+ if(foot&&dx>=numberWidth)drawFootprint(ctx,g,true);
  c.restore();
  if(S.profile)drawProfile(ctx,g,last);
  tag(last,'#ecc949');
  text(foot?'报价足迹   ↓ 下调  |  上调 ↑':'市场深度   卖盘 / 买盘',10,16,'#f1f2f6','left',13);
- if(right>420)text(seconds+' 秒 / 列  ·  '+(foot?px(increment/100)+' 美元 / 格':snaps.length+' 帧'),234,16,INK);
+ if(right>420)text((seconds>=60?periodLabel(seconds):seconds+' 秒')+' / 列  ·  '+(foot?px(increment/100)+' 美元 / 格':snaps.length+' 帧'),234,16,INK);
  if(right>690){
-  if(foot)text('灰底 最密价   金底 收盘价',470,16,'#d3c3ac');
+  if(foot)text(cache?.failed?'扩展历史读取失败':cache&&!cache.ready?'读取历史中…':dx<numberWidth?'放大查看数字':(!S.foot||S.showPoc?'灰底 最密价   ':'')+'金底 收盘价',470,16,'#d3c3ac');
   else{
    text('EMA 20',470,16,'#ff7fba');
    if(S.bubbles){text('● 上调偏多',546,16,'#53dbe0');text('● 下调偏多',640,16,'#fa7d84')}
@@ -282,7 +335,7 @@ function heatView(ctx){
   tooltip('tip',pos,[bin,'报价次数 '+(profile.get(key)||0)]);return
  }
  const b=bars[clamp(Math.floor((pos.x-left)/dx),0,bars.length-1)],r=b.rows.get(key);
- const info=[tm(b.time)+'  '+bin,'下调 '+(r?.down||0)+'   上调 '+(r?.up||0)+'   持平 / 未定 '+(r?.flat||0),
+ const info=[(seconds>=60?dt(b.time).slice(5,16):tm(b.time))+'  '+bin,'下调 '+(r?.down||0)+'   上调 '+(r?.up||0)+'   持平 / 未定 '+(r?.flat||0),
   '本列报价 '+b.count+'   净上调 '+b.delta];
  if(!foot){
   const t=bars[0].time+(pos.x-left)/dx*seconds;

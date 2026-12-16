@@ -19,6 +19,20 @@ class FeedTests(unittest.TestCase):
         self.assertFalse(feeds.order_book([level(2,100,1)]))
         self.assertFalse(feeds.order_book([level(1,99,1),level(2,100,1)]))
 
+    def test_footprint_history(self):
+        with tempfile.TemporaryDirectory() as td, patch.object(feeds, 'DB', Path(td)/'test.sqlite'):
+            feeds.setup()
+            ticks = [dict(time_msc=t*1000, bid=p, ask=p+1)
+                     for t,p in [(59,98),(60,99),(61,100),(61,99),(62,99),(120,110)]]
+            feeds.write_market(60, [[[101,1]],[[99,1]]], ticks, 0)
+            bars = feeds.footprint_history(120, 60, 1)
+            self.assertEqual(bars, [dict(time=60, open=99, high=100, low=99, close=99,
+                                         rows=[[99,1,1,1],[100,0,0,1]])])
+            self.assertFalse(feeds.micro(7200, 0)['depth'])
+            long_view = feeds.micro(7200, 0, 14400)
+            self.assertEqual(len(long_view['depth']), 1)
+            self.assertEqual(len(long_view['moves']), 6)
+
     def test_quote_replay(self):
         with tempfile.TemporaryDirectory() as td, patch.object(feeds, 'DB', Path(td)/'test.sqlite'):
             feeds.setup()

@@ -79,3 +79,35 @@ test('局部缩放固定历史位置，拖到末端跟随更新，回放不越�
  assert.equal(flowLayout(1250).start,S.cursor-300);
  S.cursor=cursor;S.flowZoom=null
 });
+
+test('足迹周期按整分钟对齐，切换屏宽和深度设置不改变根数',()=>{
+ const before={...S};
+ try{
+  Object.assign(S,{foot:true,footCount:20,depthSeconds:3,minutes:15,flowZoom:null});
+  for(const seconds of [60,180,300,900,1800,3600]){
+   S.footSeconds=seconds;
+   for(const end of [1800000000,1800000001]){
+    S.cursor=end;
+    for(const width of [420,1440]){
+     const g=flowLayout(width);
+     assert.equal(g.start%seconds,0);
+     assert.equal(g.count,20);
+     assert.equal(g.seconds,seconds);
+     assert.equal(g.end,end);
+     assert.equal(g.start,(Math.ceil(end/seconds)-20)*seconds)
+    }
+   }
+  }
+  S.foot=false;
+  const depth=flowLayout(1440);
+  assert.equal(depth.seconds,3);
+  assert.equal(depth.end-depth.start,900)
+ }finally{Object.assign(S,before)}
+});
+test('历史价位汇总与逐笔拼接保留开高低收、平价和净变动',()=>{
+ const ticks=[[0,10,0],[1,10.01,1],[2,10,-1],[60,11,0],[120,12,1]];
+ const prior=[{time:0,open:10,high:10.01,low:10,close:10,rows:[[10,1,1,0],[10.01,0,0,1]]}];
+ for(const grid of [1,10]){
+  assert.deepEqual(flowBuckets(ticks.slice(3),0,120,60,grid,prior),flowBuckets(ticks,0,120,60,grid))
+ }
+});

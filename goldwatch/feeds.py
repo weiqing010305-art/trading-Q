@@ -67,8 +67,41 @@ def write_market(ts, book, ticks, offset, cleanup=False):
             c.execute('DELETE FROM depth WHERE ts<?', (cutoff,))
 
 
-def micro(end, after):
-    start = max(end-3600, min(after, end))
+def quote_moves(c, start, stop):
+    """Yield bid changes in [start, stop), including the preceding tick for direction."""
+    lower = start*1000
+    prev = c.execute('SELECT ms,bid FROM ticks WHERE ms<? ORDER BY ms DESC,seq DESC LIMIT 1',
+                     (lower,)).fetchone()
+    for ms, bid in c.execute('SELECT ms,bid FROM ticks WHERE ms>=? AND ms<? ORDER BY ms,seq',
+                             (lower,stop*1000)):
+        direction = 0
+        if prev and ms-prev[0] <= 3000:
+            direction = (bid > prev[1]) - (bid < prev[1])
+        yield ms//1000, bid, direction
+        prev = ms, bid
+
+
+def footprint_history(stop, period, count):
+    """Pack older complete candles by price. The client chooses the visual price step."""
+    bars = []
+    with db() as c:
+        for t, bid, direction in quote_moves(c, stop-period*count, stop):
+            stamp = t//period*period
+            if not bars or bars[-1]['time'] != stamp:
+                bars.append(dict(time=stamp, open=bid, high=bid, low=bid, rows={}))
+            bar = bars[-1]
+            bar['high'] = max(bar['high'], bid)
+            bar['low'] = min(bar['low'], bid)
+            bar['close'] = bid
+            row = bar['rows'].setdefault(bid, [bid, 0, 0, 0])
+            row[direction+2] += 1  # down, flat, up
+    for bar in bars:
+        bar['rows'] = list(bar['rows'].values())
+    return bars
+
+
+def micro(end, after, window=3600):
+    start = max(end-window, min(after, end))
     with db() as c:
         depth = c.execute('SELECT ts,levels FROM depth WHERE ts>? AND ts<=? ORDER BY ts',
                           (start,end)).fetchall()
@@ -81,19 +114,7 @@ def micro(end, after):
                          ((start+1)*1000,(end+1)*1000)).fetchall()
         tape = c.execute('SELECT ms,bid,ask FROM ticks WHERE ms>=? AND ms<? ORDER BY ms DESC, seq DESC LIMIT 150',
                          ((end-3600)*1000,(end+1)*1000)).fetchall()
-        # Compare with the preceding tick even on incremental refreshes. Do not
-        # compare across an interruption in quotes. Sequence disambiguates equal ms.
-        lower = (start+1)*1000
-        prev = c.execute('SELECT ms,bid FROM ticks WHERE ms<? ORDER BY ms DESC,seq DESC LIMIT 1',
-                         (lower,)).fetchone()
-        moves = []
-        for ms, bid in c.execute('SELECT ms,bid FROM ticks WHERE ms>=? AND ms<? ORDER BY ms,seq',
-                                 (lower,(end+1)*1000)):
-            direction = 0
-            if prev and ms-prev[0] <= 3000:
-                direction = (bid > prev[1]) - (bid < prev[1])
-            moves.append((ms//1000, bid, direction))
-            prev = ms, bid
+        moves = list(quote_moves(c, start+1, end+1))
         latest = c.execute('SELECT max(ts) FROM depth').fetchone()[0]
         first = c.execute('SELECT min(ts) FROM depth').fetchone()[0]
     return dict(end=end, first=first, latest=latest, depth=[[t,json.loads(s)] for t,s in depth],

@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 import model_api
-from feeds import ROOT, Gold, TFS, micro, setup
+from feeds import ROOT, Gold, TFS, micro, setup, footprint_history
 
 mt = Gold()
 PORT = 8876
@@ -104,8 +104,19 @@ def state(tf:str='M15'):
 
 
 @app.get('/api/micro')
-def quotes(after:int=0, end:int=0):
-    return micro(min(int(time.time()),end or int(time.time())), after)
+def quotes(after:int=0, end:int=0, window:int=3600):
+    return micro(min(int(time.time()),end or int(time.time())), after,
+                 14400 if window == 14400 else 3600)
+
+
+@app.get('/api/footprint')
+def footprint(stop: int, period: int, count: int):
+    if period not in (60, 180, 300, 900, 1800, 3600) or not 1 <= count <= 200:
+        raise HTTPException(400, 'Invalid footprint range')
+    stop = min(stop, int(time.time())) // period * period
+    if stop <= 0:
+        raise HTTPException(400, 'Invalid footprint time')
+    return footprint_history(stop, period, count)
 
 
 @app.get('/api/factors')
