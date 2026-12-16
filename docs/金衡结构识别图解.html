@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>读懂金衡的结构标记 · Goldwatch</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142f42;--mint:#086b65;--line:#dae4e7;--muted:#506577;--paper:#f1f6f7}
+body{margin:0;font:15px/1.68 'Microsoft YaHei',sans-serif;color:var(--ink);background:#dfe7ea;font-variant-numeric:tabular-nums}
+a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}b,strong,th{font-weight:700}
+button,select{font:inherit;line-height:1.6;color:var(--ink);background:white;border:1px solid #c7d6db;border-radius:5px;cursor:pointer;padding:3px 9px}
+button:hover:not(:disabled),.mark.active button{border-color:var(--mint);background:#e1f5f1;color:#04605b}
+button:disabled{opacity:.42;cursor:default}
+nav{position:fixed;top:0;left:0;bottom:0;width:250px;background:#102d40;padding:21px 17px 25px;overflow:auto;color:white}
+nav strong{font-size:17px;display:block;padding:0 8px 13px;border-bottom:1px solid #355161;margin-bottom:12px}
+nav a{color:#e2eff3;display:block;font-size:14px;padding:6px 4px;border-radius:4px}nav a:hover,nav a.sel{background:#204357;text-decoration:none}nav a b{color:#e8be6d;margin:0 10px 0 4px;font-size:13px}
+nav button{background:#efc779;font-weight:bold;width:100%;margin-top:18px;padding:7px;border:0}
+nav select{display:none}
+.book{margin-left:250px;padding:26px}
+article{margin:0 auto 28px;background:white;max-width:900px;display:flex;flex-direction:column;padding:36px 6% 24px;box-shadow:0 4px 15px #18314612;scroll-margin-top:12px}
+header,footer,.figmeta,.controls,.mark,.choice{display:flex;align-items:center}
+header,footer,.figmeta{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:12px;color:var(--muted);font-size:13px;letter-spacing:.7px}
+header b{color:var(--ink)}header i{font-style:normal;display:inline-block;width:28px;text-align:center;background:#112f42;color:#ffd57e;line-height:28px;border-radius:6px;margin-right:4px}
+footer{margin-top:auto;padding-top:11px;border-top:1px solid var(--line);color:var(--muted);font-size:12px}
+main{flex:none;padding:0 0 20px}
+h1,h2,h3,p,ol{margin:0}
+h2{font-size:29px;line-height:1.32;margin:21px 0 7px;letter-spacing:.6px}
+h3{font-size:18px;margin:20px 0 8px;line-height:1.42;padding-left:10px;border-left:4px solid #d59f3b}
+p{margin-top:9px}p.lead{font-size:16px;margin:0 0 15px;color:#334f61}
+ol{padding-left:1.55em}
+li{padding-left:3px;margin:5px 0}
+li::marker{color:var(--mint);font-weight:bold}
+figure{margin:0;border:1px solid #d4e0e4;border-radius:8px;overflow:hidden}
+.figmeta{font-size:12px;background:var(--paper);color:var(--muted);padding:6px 12px}
+em,u{font-style:normal;text-decoration:none;color:#087f75}u{color:#b64048}
+.plot svg{display:block;width:100%;height:auto}
+.plot g[role=button]{cursor:pointer}
+.controls{gap:6px;margin:5px 10px;font-size:13px}
+input{flex:1;min-width:35px;accent-color:var(--mint)}
+.readout{font-size:13px;text-align:center;padding:4px;color:#314955;background:var(--paper)}
+.marks{margin-top:11px}
+.mark{gap:10px;padding:4px 0;align-items:baseline;font-size:14px}
+.mark button{padding:1px 6px;font-size:13px;min-width:83px;color:#435969;font-weight:bold;white-space:nowrap}
+.mark b{display:inline-block;width:20px;line-height:20px;text-align:center;background:#16374b;color:white;margin-right:6px;border-radius:50%;font:700 12px/20px Arial}
+.mark.active b{background:#086b65}
+table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.55}
+td,th{padding:6px 9px;text-align:left;border-bottom:1px solid #dce6e8;vertical-align:top}
+th{background:#234457;color:white;font-size:13px}
+td:first-child{color:var(--mint);font-weight:bold;white-space:nowrap}
+tr:nth-child(even) td{background:#f2f6f8}
+aside,.formula,.source{font-size:14px;line-height:1.62}
+aside{background:#e9f5f2;color:#125450;border-left:3px solid #238c83;padding:10px 14px;margin-top:16px}
+.formula{background:#fff5df;color:#704915;font-weight:bold;padding:8px 12px;margin:10px 0}
+.source{color:var(--muted);font-size:13px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+.intro{margin-top:22px;padding:27px 30px 0;background:#112f42;color:white;border-radius:8px;overflow:hidden}
+.kicker{color:#ffd57e;font-weight:bold;font-size:14px;letter-spacing:2px}
+h1{font-size:40px;margin:9px 0 2px;line-height:1.42;letter-spacing:2px}
+.intro p{margin:0;color:#d2e2e8;font-size:17px}
+.bar{margin:6px -30px 0}
+.bar svg{display:block;width:100%}
+.toc{display:grid;grid-template-columns:1fr 1fr;gap:0 23px;grid-auto-flow:column;grid-template-rows:repeat(8,auto)}
+.toc a{display:block;padding:6px 0;border-bottom:1px solid var(--line);color:var(--ink)}
+.toc b{color:var(--mint);font-family:Arial;margin-right:12px}
+.choice{gap:6px;font-size:14px;margin-top:8px}.choice strong{margin-right:auto}.choice button{min-width:44px}.choice .chosen{background:#164a5e;color:white}
+.gloss{font-size:14px;line-height:1.6;margin-top:13px;padding:10px 12px;background:#f2f6f8}
+.answer{font-size:14px;color:#145954;margin-top:3px}
+@media screen and (max-width:1060px){
+nav{inset:0 0 auto;width:100%;display:flex;gap:10px;padding:8px 12px;z-index:2;align-items:center}
+nav strong,nav div{display:none}nav select{display:block;min-width:0;flex:1;padding:6px}nav button{margin:0;width:82px;font-size:13px}
+.book{margin:0;padding:65px 10px 0}article{scroll-margin-top:60px}
+}
+@media screen and (max-width:680px){
+body{font-size:14px}.book{padding:56px 0 0}article{padding:18px 13px;margin-bottom:10px}
+header,footer{font-size:10px;letter-spacing:0}header i{display:none}
+h1{font-size:26px}h2{font-size:23px}.intro{padding:18px 15px 0}.intro p,p.lead{font-size:14px}.bar{margin:10px -15px 0}
+.toc{display:block}.toc a{padding:9px 0}
+.figmeta{font-size:10px;padding:4px;flex-wrap:wrap}.figmeta span:last-child{display:none}
+.mark{gap:5px;font-size:13px}.mark button{min-width:71px;padding:2px;font-size:12px}
+.controls{margin:5px 3px;gap:3px;font-size:12px}.controls button{padding:5px 3px}.readout{font-size:11px}
+.plot{overflow-x:auto}.plot svg{min-width:580px}
+td,th{padding:4px;font-size:12px;overflow-wrap:anywhere}td:first-child{white-space:normal}
+.choice{font-size:13px}footer span{font-size:0}footer span:after{content:"金衡 · 结构分析使用手册";font-size:11px}
+}
+@page{size:A4;margin:0}
+@media print{
+body{background:white;font-size:14.6px;line-height:1.64;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+nav,.controls,.readout,.choice button{display:none}
+.book{margin:0;padding:0}
+article{width:210mm;max-width:none;height:296.5mm;padding:34px 47px 23px;margin:0;box-shadow:none;break-after:page}
+article:last-child{break-after:auto}
+.mark button,.mark.active button{border:none;padding:0;text-align:left;background:none;color:#435969}
+.mark.active b{background:#16374b}
+.answer[hidden]{display:block}
+.plot{overflow:visible}
+}
+</style>
+</head>
+<body>
+<nav><strong>金衡　结构识别图解</strong><div><a href="#p1"><b>01</b>阅读方法与目录</a></div><select aria-label="跳转章节"></select><button id="print">打印手册</button></nav>
+<div class="book"><article id="p1"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>图表阅读　 /　实操版　01</span></header><main>
+<div class="intro"><div class="kicker">SMC　 /　 ICT　　　　主结构实例</div>
+<h1>读懂金衡的结构标记</h1>
+<p>一段黄金行情，逐根看清标记的产生、确认与消失。</p>
+<div class="bar"></div></div>
+<h3>第一次用，先走这三步</h3>
+<ol><li>打开「结构分析」，选 M15、主结构。先开摆动高低点、标在确认棒、结构突破和扫取与回踩。等能读懂点和线，再开供需区域。</li><li>记住三个时刻。<b>起源</b>是形态来自哪根棒，<b>确认</b>是何时具备判定条件，<b>退出</b>是何时不再显示。棒上标签写开盘时间，须等它收完。例如 06:15 的 M15 棒通常到 06:30 才确认。</li><li>点字母或时间跳到相应 K 线，也可点「回到起点」逐根前进。教学图固定坐标，保留已结束的线段和色块，灰色点线仅连接文字。软件主图会隐藏已退出的区域。</li></ol>
+<div class="gloss"><b>先认 K 线</b>　图中绿涨红跌。粗实体两端是开盘与收盘，细线两端是最高与最低。影线碰到价位与收盘越过价位，可能触发完全不同的标记。</div>
+<h3>按标记查找</h3>
+<div class="toc"><a href="#p2"><b>02</b>摆动点和确认延迟</a><a href="#p3"><b>03</b>BOS 与 CHoCH</a><a href="#p4"><b>04</b>扫前高低、回踩与反抽</a><a href="#p5"><b>05</b>公允价值缺口 FVG</a><a href="#p6"><b>06</b>反向缺口 IFVG</a><a href="#p7"><b>07</b>订单块 OB</a><a href="#p8"><b>08</b>破坏块 BB</a><a href="#p9"><b>09</b>等高 EQH 与等低 EQL</a><a href="#p10"><b>10</b>买卖方流动性 BSL / SSL</a><a href="#p11"><b>11</b>强弱高低点</a><a href="#p12"><b>12</b>溢价、折价与波段回撤</a><a href="#p13"><b>13</b>前日、上周与交易时段</a><a href="#p14"><b>14</b>回归通道与八种状态</a><a href="#p15"><b>15</b>综合练习与解答</a><a href="#p16"><b>16</b>显示规则与排查速查</a></div>
+<aside><b>适用版本</b>　金衡 Goldwatch 黄金页，结构图层里可见「反向缺口 IFVG」和「破坏块 BB」。案例来自本机 MT5 归档，按图表时间标注，保留价格与棒序。只解释软件规则，不据此推断收益或真实委托。</aside>
+</main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 01 / 16</a></footer></article><article id="p2"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>市场结构  /  PIVOTS</span></header><main><h2>摆动点在哪一根才算成立？</h2><p class="lead">先找高于左侧几根 K 线的候选高点，再等右侧 K 线收完。图上的小方块可能比实际山峰晚四根，价格却仍是山峰的价格。</p>
+ <figure data-num="0"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 18:15 — 10-28 23:45</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1266" max="1288" value="1288"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1268" title="定位到这根棒"><b>A</b>18:45</button><div>前一个摆动高点为 4058.13，右侧四根走完后才能用它做比较。</div></div><div class="mark"><button data-step="1277" title="定位到这根棒"><b>B</b>21:00</button><div>低点 4042.89 比前一低点 4027.93 更高。22:00 这根收盘后确认 HL。</div></div><div class="mark"><button data-step="1282" title="定位到这根棒"><b>C</b>22:15</button><div>最高价 4059.95 暂时高于前高。此刻只能把它当作候选高点。</div></div><div class="mark"><button data-step="1286" title="定位到这根棒"><b>D</b>23:15</button><div>四根右侧 K 线都没达到 4059.95。主结构确认 HH，价位仍取 C 的最高价。</div></div></section><h3>按同类极值比较</h3><table><thead><tr><th>比较对象</th><th>比上一次高</th><th>比上一次低</th><th>完全相同</th></tr></thead><tbody><tr><td>高点与前高</td><td>HH　更高的高点</td><td>LH　更低的高点</td><td>EQH</td></tr><tr><td>低点与前低</td><td>HL　更高的低点</td><td>LL　更低的低点</td><td>EQL</td></tr></tbody></table><p>第一个高点或低点只写 H 或 L。主结构要求候选高点严格高于左右各 4 根，低点严格低于左右各 4 根。相邻等高或等低会使该候选落选。</p><p>还要检查两侧的反向波幅。以高点为例，分别减去左、右窗口的最低价，两边都要达到极值棒之前 ATR 的 0.65 倍。低点用两侧最高价反算。内部结构改为各 2 根和 0.35 倍 ATR，方向独立计算。</p><div class="gloss"><b>读懂 ATR</b>　把它看作近期一根 K 线的平均波幅。假设前 ATR 为 6，主结构要求两侧各离开高点至少 6 × 0.65 = 3.90。任意一侧只跌了 3，就不够显著。计算见第 16 页。</div><aside>关闭「标在确认棒」只会把已确认的符号移回极值棒。图 C 的 22:15 不能当作 HH 已知时间。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 02 / 16</a></footer></article><article id="p3"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>市场结构  /  BOS · CHoCH</span></header><main><h2>同样是突破，为什么标签不同？</h2><p class="lead">先判定收盘有没有有效越过最近的已确认摆动点，再与上一次突破方向比较。第一次或同向记 BOS，反向记 CHoCH。</p>
+ <figure data-num="1"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-29 01:45 — 10-29 06:15</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1296" max="1314" value="1314"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1300" title="定位到这根棒"><b>A</b>02:45</button><div>最高 4048.12，到 03:45 这根收盘才确认。随后把这里当作上方结构位。</div></div><div class="mark"><button data-step="1305" title="定位到这根棒"><b>B</b>04:00</button><div>收盘 4033.72 跌破 4035.81，延续前一次向下突破，记 BOS ↓。</div></div><div class="mark"><button data-step="1307" title="定位到这根棒"><b>C</b>04:30</button><div>收盘 4054.81 越过 4048.12，改写刚才的空头方向，记 CHoCH ↑。</div></div><div class="mark"><button data-step="1312" title="定位到这根棒"><b>D</b>05:45</button><div>收盘 4075.27 再次上破已确认高点 4067.45，这次记 BOS ↑。</div></div></section><h3>有效突破需要过两关</h3><ol><li><b>距离。</b>向上看收盘价减前高，向下看前低减收盘价。距离必须为正，且至少为前一棒 ATR 的 0.10 倍。仅用影线越过无效。</li><li><b>力度或持续性。</b>同向实体至少为前一棒 ATR 的 0.40 倍，或连续两根对同一价位都满足各自的收盘距离。两条路径满足一条即可。</li></ol><div class="formula">C 棒　前 ATR ≈ 5.63　｜　上破 6.69 ≥ 0.56　｜　阳线实体 18.66 ≥ 2.25</div><p>突破只在确认棒记一次。虚线连接被突破价位的确认棒和突破棒。缩小图表后，旧事件可能只剩圆点，悬停查看名称和价位。</p><aside>BOS 和 CHoCH 记录本级结构方向。切换主结构与内部结构，比较的极值变了，方向也可能不同。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 03 / 16</a></footer></article><article id="p4"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>市场结构  /  SWEEP · RETEST</span></header><main><h2>影线过线，收盘站在哪一边？</h2><p class="lead">扫前高、扫前低看越过之后能否收回。回踩和反抽还要求此前已经发生有效突破。先找事件顺序，再看影线。</p>
+ <figure data-num="2"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 23:45 — 10-29 03:30</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1288" max="1303" value="1303"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1290" title="定位到这根棒"><b>A</b>00:15</button><div>向下突破 4042.89，开启一段最多 10 根的反抽观察期。</div></div><div class="mark"><button data-step="1291" title="定位到这根棒"><b>B</b>00:30</button><div>最高 4043.93 穿过突破位，收盘 4040.40 仍在下方，记「反抽」。</div></div><div class="mark"><button data-step="1297" title="定位到这根棒"><b>C</b>02:00</button><div>最低 4035.81 刺穿前低 4036.66，收盘 4037.55 回到上方，记「扫前低」。</div></div><div class="mark"><button data-step="1300" title="定位到这根棒"><b>D</b>02:45</button><div>最高 4048.12 刺穿前高 4046.22，收盘 4042.37 回到下方，记「扫前高」。</div></div></section><h3>四种形态的最小区别</h3><table><thead><tr><th>标记</th><th>触发前提</th><th>本根必须满足</th></tr></thead><tbody><tr><td>扫前高 ↓</td><td>前高已确认且尚未突破</td><td>最高价 > 前高，收盘价 < 前高</td></tr><tr><td>扫前低 ↑</td><td>前低已确认且尚未突破</td><td>最低价 < 前低，收盘价 > 前低</td></tr><tr><td>回踩 ↑</td><td>此前已向上有效突破</td><td>本根区间包含突破位，收盘仍在上方</td></tr><tr><td>反抽 ↓</td><td>此前已向下有效突破</td><td>本根区间包含突破位，收盘仍在下方</td></tr></tbody></table><p>同一个结构锚点只标一次扫取。突破后的第 1 至 10 根内，只记首次合格回测。收盘回到突破位或另一侧就取消等待，新突破会替换原来的等待条件。</p><aside>回踩例子见第 03 页 D 的下一根。06:00 最低 4066.69，触及刚突破的 4067.45，收盘 4068.86 仍在上方。若收盘恰好等于突破位，这次回踩就不成立。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 04 / 16</a></footer></article><article id="p5"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>供需区域  /  FVG</span></header><main><h2>三根 K 线怎样留下缺口？</h2><p class="lead">FVG 取第一根和第三根之间没有重叠的影线区间。中间要有方向明确、实体足够大的推动棒。第三根收盘才确认。</p>
+ <figure data-num="3"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 23:00 — 10-29 01:45</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1285" max="1296" value="1296"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1289" title="定位到这根棒"><b>A</b>00:00</button><div>第一根最低价 4045.17。这个价位将成为看跌缺口的上沿。</div></div><div class="mark"><button data-step="1290" title="定位到这根棒"><b>B</b>00:15</button><div>中棒从 4047.33 跌至 4041.58，阴线实体 5.75，方向和幅度都合格。</div></div><div class="mark"><button data-step="1291" title="定位到这根棒"><b>C</b>00:30</button><div>第三根最高价 4043.93。与 A 的最低价相差 1.24，确认 FVG ↓。</div></div><div class="mark"><button data-step="1293" title="定位到这根棒"><b>D</b>01:00</button><div>最高价 4045.04 已触及近端 4043.93。回补约 89.5%，还差 0.13 才填满，原区已隐藏。</div></div></section><h3>先找空白，再核对推动力度</h3><table><thead><tr><th>方向</th><th>三根关系</th><th>缺口下沿 → 上沿</th></tr></thead><tbody><tr><td>FVG ↑</td><td>中棒收涨，第三根低点高于第一根高点</td><td>第一根高点 → 第三根低点</td></tr><tr><td>FVG ↓</td><td>中棒收跌，第三根高点低于第一根低点</td><td>第三根高点 → 第一根低点</td></tr></tbody></table><p>两种方向都要求缺口宽度至少为 0.12 ATR，中棒实体至少为 0.60 ATR。两项都取中棒之前、即第一根结束时的 ATR。十字星不合格。</p><div class="formula">本例 ATR ≈ 4.77　｜　缺口 1.24 ≥ 0.57　｜　实体 5.75 ≥ 2.86</div><p>从确认后的下一根开始，看涨区检查最低价是否到达上沿，看跌区检查最高价是否到达下沿。首次碰到边界就隐藏，三个历史显示模式都一样。</p><aside>首触隐藏只改变原 FVG 的显示。系统仍记得这段价格区间，后续可能确认出反向缺口。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 05 / 16</a></footer></article><article id="p6"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>供需区域  /  IFVG</span></header><main><h2>原 FVG 消失后，何时反向？</h2><p class="lead">IFVG 沿用原缺口的上下沿。只有收盘从相反方向穿过整个原区并达到距离门槛，系统才给出反向标记。</p>
+ <figure data-num="4"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-29 09:15 — 10-29 12:45</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1322" max="1336" value="1336"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1326" title="定位到这根棒"><b>A</b>10:15</button><div>看跌 FVG 在 4047.60 至 4052.28 之间成立。此前只知道它是看跌缺口。</div></div><div class="mark"><button data-step="1329" title="定位到这根棒"><b>B</b>11:00</button><div>最高 4055.68，收盘 4053.61。原 FVG 首触隐藏，同一根确认看涨 IFVG。</div></div><div class="mark"><button data-step="1332" title="定位到这根棒"><b>C</b>11:45</button><div>最低 4050.65 回到区域，收盘 4062.29。记录首次回测，IFVG 色块退出。</div></div><div class="mark"><button data-step="1334" title="定位到这根棒"><b>D</b>12:15</button><div>收盘 4045.65 跌破下沿 4047.60，后台记录该看涨 IFVG 最终失效。</div></div></section><h3>分清反向确认、回测和失效</h3><table><thead><tr><th>原区域</th><th>何时反向确认</th><th>新区域何时失效</th></tr></thead><tbody><tr><td>看跌 FVG</td><td>收盘高于上沿且超出 ≥ 0.10 ATR → IFVG ↑</td><td>收盘严格低于原下沿</td></tr><tr><td>看涨 FVG</td><td>收盘低于下沿且超出 ≥ 0.10 ATR → IFVG ↓</td><td>收盘严格高于原上沿</td></tr></tbody></table><div class="formula">B 棒　收盘超出 4053.61 − 4052.28 = 1.33　｜　门槛约 0.67</div><p>从原 FVG 首触棒开始逐根找首次合格的反向收盘，使用各棒之前的 ATR。无需等待 CHoCH。确认后的下一根起才计算 IFVG 回测。若同一根既进入又反向收穿新区域，优先判失效。</p><aside>图中蓝色代表看涨 IFVG，紫色代表看跌 IFVG。已隐藏的原 FVG 不会因反向确认重新显示。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 06 / 16</a></footer></article><article id="p7"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>供需区域  /  OB</span></header><main><h2>哪一根反向 K 线能成为订单块？</h2><p class="lead">从 BOS 或 CHoCH 突破棒向左找最近一根反向实体棒。它给出候选区域，还要通过位移、边界和同向缺口三项检查。</p>
+ <figure data-num="5"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 22:00 — 10-29 02:45</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1281" max="1300" value="1300"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1285" title="定位到这根棒"><b>A</b>23:00</button><div>23:00 阳线是后续下破前最近一根阳线。记录完整高低 4052.19 至 4057.71。</div></div><div class="mark"><button data-step="1290" title="定位到这根棒"><b>B</b>00:15</button><div>向下 BOS 收于 4041.58。位移合格，此时还缺一根 K 线确认同向 FVG。</div></div><div class="mark"><button data-step="1291" title="定位到这根棒"><b>C</b>00:30</button><div>00:30 棒补齐看跌 FVG。高点未到候选区远端，原阳线区间成为 OB ↓。</div></div><div class="mark"><button data-step="1293" title="定位到这根棒"><b>D</b>01:00</button><div>价格进入低处的小 FVG，却没到 OB 的下沿。二者分别判断触及。</div></div></section><h3>从突破棒倒数，最多看 10 根</h3><ol><li><b>确定边界。</b>向上突破找最近阴线，向下突破找最近阳线。包含上下影线，十字星跳过。最近一根不合格，程序不会继续往前换候选。</li><li><b>检查位移。</b>向上时，突破收盘高于候选高点至少 0.90 ATR。向下时，低于候选低点至少 0.90 ATR。取突破前 ATR。本例相差 10.61，门槛约 4.29。</li><li><b>排除破坏。</b>从候选之后到突破棒，不能触及远端。推动中需出现同向 FVG。若还没有，只再等下一根确认同向 FVG，期间远端仍须完好。</li></ol><p>看涨 OB 由上沿向下计算进入深度，看跌 OB 由下沿向上计算。记录历次最大值。影线一旦触及远端，原 OB 就退出。</p><aside>OB 来自价格形态。悬停看到的三棒报价次数与均衡度，无法证实真实委托。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 07 / 16</a></footer></article><article id="p8"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>供需区域  /  BREAKER BLOCK</span></header><main><h2>订单块失效后，为什么还要等？</h2><p class="lead">破坏块 BB 要同时满足扫取、反向结构变化和原订单块被收盘击穿。影线可以先让 OB 消失，BB 的确认还要等收盘。</p>
+ <figure data-num="6"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-29 00:00 — 10-29 09:00</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1289" max="1321" value="1321"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1291" title="定位到这根棒"><b>A</b>00:30</button><div>看跌 OB 确认。价格区间为 4052.19 至 4057.71，来源见上一页。</div></div><div class="mark"><button data-step="1297" title="定位到这根棒"><b>B</b>02:00</button><div>扫前低后收回，满足看涨 BB 的扫取条件。</div></div><div class="mark"><button data-step="1307" title="定位到这根棒"><b>C</b>04:30</button><div>04:30 棒出现 CHoCH ↑。影线已穿过原区，收盘 4054.81 仍在区内。</div></div><div class="mark"><button data-step="1311" title="定位到这根棒"><b>D</b>05:30</button><div>05:30 收盘 4060.06，高于上沿。与 C 相隔 4 根，确认 BB ↑。</div></div><div class="mark"><button data-step="1314" title="定位到这根棒"><b>E</b>06:15</button><div>最低价 4056.67 进入 BB。首触保留色块，显示已回测的深度。</div></div><div class="mark"><button data-step="1320" title="定位到这根棒"><b>F</b>08:45</button><div>08:45 收盘 4051.70，低于下沿 4052.19，BB 失效。</div></div></section><h3>严格检查事件顺序</h3><table><thead><tr><th>要形成</th><th>原区域确认后</th><th>需要配对的两个事件</th></tr></thead><tbody><tr><td>BB ↑</td><td>看跌 OB 后扫前低</td><td>收盘高于 OB 上沿，且有 CHoCH ↑</td></tr><tr><td>BB ↓</td><td>看涨 OB 后扫前高</td><td>收盘低于 OB 下沿，且有 CHoCH ↓</td></tr></tbody></table><p>只检查首次反向收盘击穿。扫取最迟与击穿同棒。先看击穿时最近的 CHoCH，须在 OB 确认之后且方向匹配，否则只看击穿后的第一个 CHoCH，方向也须匹配。两事件最多相隔 5 根，较晚者确认 BB。等待期间收盘不能穿回区域另一端。</p><p>确认后，BB ↑ 以收盘跌破下沿失效，BB ↓ 以收盘突破上沿失效。普通触及不会移除。</p><aside>图上 C 到 D 之间的空白有意义。旧 OB 已退出，新 BB 尚未确认。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 08 / 16</a></footer></article><article id="p9"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>流动性  /  EQH · EQL</span></header><main><h2>两个低点差了 0.85，怎么也算等低？</h2><p class="lead">摆动点旁的 EQL 标签和延伸的紫色 EQL 线有两套判据。前者比较是否恰好同价，后者允许一定误差。</p>
+ <figure data-num="7"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 23:30 — 10-29 04:30</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1287" max="1307" value="1307"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1291" title="定位到这根棒"><b>A</b>00:30</button><div>第一处低点 4036.66。右侧四根确认前，系统还不能拿它配对。</div></div><div class="mark"><button data-step="1297" title="定位到这根棒"><b>B</b>02:00</button><div>第二处低点 4035.81，先扫过第一处低点。两点差 0.85，第二点尚未确认。</div></div><div class="mark"><button data-step="1301" title="定位到这根棒"><b>C</b>03:00</button><div>03:00 棒完成确认。前 ATR 约 5.31，容差约 1.06，等低线取更低的 4035.81。</div></div><div class="mark"><button data-step="1305" title="定位到这根棒"><b>D</b>04:00</button><div>最低 4030.16，收盘 4033.72 仍在下方。等低线结束，属于越界。</div></div></section><h3>紫线如何形成与结束</h3><ol><li>从新的已确认摆动点向前找同侧极值，两处极值相距最多 100 根。允许价差不超过第二点确认棒之前 ATR 的 0.20 倍。</li><li>EQH 取两高点中更高的价格，EQL 取两低点中更低的价格。两者之间不能已越过这个外沿。新的水平线从第二点确认时开始。</li><li>从下一根起，影线首次严格越过外沿就停止延伸。收盘回到内侧记「扫后收回」，仍在外侧或恰好在线上记「越界」。刚好摸线没有越过时，水平线保留。</li></ol><p>图中 B 的极值低于 A，因此其摆动标签可以是 LL。到 C 时这两个低点又符合流动性容差，能够同时出现 EQL 线。</p><aside>相邻两根最高价完全相同，通常先过不了摆动点的严格极值检查。不要见到两根平顶就预期一定有 EQH。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 09 / 16</a></footer></article><article id="p10"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>流动性  /  BSL · SSL</span></header><main><h2>为什么一条线有好几个名字？</h2><p class="lead">BSL 表示高点一侧的潜在买方流动性，SSL 表示低点一侧的潜在卖方流动性。相近来源会合并，线上的价格取外沿。</p>
+ <figure data-num="8"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 20:30 — 10-29 04:00</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1275" max="1305" value="1305"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1282" title="定位到这根棒"><b>A</b>22:15</button><div>22:15 出现摆动高点候选 4059.95，也成为本次伦敦盘最高价。</div></div><div class="mark"><button data-step="1292" title="定位到这根棒"><b>B</b>00:45</button><div>00:45 棒收完，伦敦时段结束。完整时段高点现在可以和摆动高点合并。</div></div><div class="mark"><button data-step="1301" title="定位到这根棒"><b>C</b>03:00</button><div>03:00 这根收完，4035.81 同时来自摆动低点和 EQL，对应 SSL。</div></div><div class="mark"><button data-step="1305" title="定位到这根棒"><b>D</b>04:00</button><div>价格越过 4035.81，原来的这条 SSL 退出。其他未被穿越的来源继续参与筛选。</div></div></section><h3>先筛来源，再合并，最后限量</h3><table><thead><tr><th>顺序</th><th>候选价位</th><th>进入候选的条件</th></tr></thead><tbody><tr><td>1 / 2</td><td>上周、前一交易日高低</td><td>同源日线可用，本周或当日未越界</td></tr><tr><td>3</td><td>等高低、主结构摆动点</td><td>完成确认，之后未被影线越过</td></tr><tr><td>4</td><td>伦敦盘、纽约盘高低</td><td>时段已结束，起点有数据，周期不高于 H1</td></tr><tr><td>5</td><td>内部摆动点</td><td>仅在内部结构模式追加</td></tr></tbody></table><p>按末根已收盘价筛选上方 BSL 和下方 SSL。同侧从外向内合并，距该组外沿不超过当前 ATR 的 0.20 倍即可入组。先看来源优先级，同级再选近的，每侧最多三组。</p><p>右栏列合并来源。悬停水平线可查来源价与确认棒。组内来源分别判断越界，某个来源退出后，剩下的可以重新组合。</p><aside>关掉「交易时段」只会隐藏时段色带，已完成时段仍可贡献 BSL / SSL。这些是价格推断，无法显示真实挂单数量。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 10 / 16</a></footer></article><article id="p11"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>结构方向  /  STRONG · WEAK</span></header><main><h2>强低点和 HL 有什么区别？</h2><p class="lead">HL 只说明低点比前一次高。强低点还需要后续向上突破，把这个低点确认为当前结构的保护点。</p>
+ <figure data-num="9"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-29 03:15 — 10-29 08:45</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1302" max="1320" value="1320"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1307" title="定位到这根棒"><b>A</b>04:30</button><div>04:30 棒低至 4024.70，同时出现向上 CHoCH。它自己的低点还不能立即当作保护点。</div></div><div class="mark"><button data-step="1311" title="定位到这根棒"><b>B</b>05:30</button><div>四根右侧 K 线走完。04:30 那根的低点 4024.70 至此成为可用摆动低点。</div></div><div class="mark"><button data-step="1312" title="定位到这根棒"><b>C</b>05:45</button><div>向上 BOS 确认，当前最近的合格低点 4024.70 成为强低。新弱高尚未确认。</div></div><div class="mark"><button data-step="1313" title="定位到这根棒"><b>D</b>06:00</button><div>06:00 触及 4082.56，暂时只能看作高点候选。</div></div><div class="mark"><button data-step="1317" title="定位到这根棒"><b>E</b>08:00</button><div>08:00 棒是右侧第 4 根有效 K 线。4082.56 成为弱高，区间两端齐全。</div></div></section><h3>保护点用实线，另一端用虚线</h3><table><thead><tr><th>最近突破</th><th>强端取法</th><th>弱端取法</th></tr></thead><tbody><tr><td>向上 BOS / CHoCH</td><td>突破时已确认、未有效跌破的最近低点</td><td>从突破棒算起，已确认的最高摆动高点</td></tr><tr><td>向下 BOS / CHoCH</td><td>突破时已确认、未有效上破的最近高点</td><td>从突破棒算起，已确认的最低摆动低点</td></tr></tbody></table><p>强端必须在突破当时已知。未找到合格强端时整组等待。弱端仍在确认或被有效突破时，可能只出现一条强端线。新突破会重选端点。有效突破沿用第 03 页的距离和力度判据。仅有影线穿越时，仍可保留保护点。</p><div class="formula">D 之后的四根是 06:15、06:30、06:45、08:00。归档中间有空档，按实际 K 线计数。</div><aside>同一个价位可以同时是强低和 SSL。扫过再收回时，SSL 可以消失，而强低仍然保留。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 11 / 16</a></footer></article><article id="p12"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>价格区间  /  PREMIUM · DISCOUNT</span></header><main><h2>同一价格，为什么有两个百分比？</h2><p class="lead">区间位置从低往高量，回撤从波段终点向起点量。上行波段的两个百分比互补，下行波段的两者通常相等。</p>
+ <figure data-num="10"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-29 04:00 — 10-29 10:15</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1305" max="1326" value="1326"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1307" title="定位到这根棒"><b>A</b>04:30</button><div>这段上行的起点为 4024.70。按图中波段方向，起点对应 100% 回撤。</div></div><div class="mark"><button data-step="1313" title="定位到这根棒"><b>B</b>06:00</button><div>最高 4082.56 是终点候选，终点对应 0% 回撤。</div></div><div class="mark"><button data-step="1317" title="定位到这根棒"><b>C</b>08:00</button><div>弱高确认，区间中点 EQ 为 4053.63。此时才能绘制本组溢价 / 折价。</div></div><div class="mark"><button data-step="1318" title="定位到这根棒"><b>D</b>08:15</button><div>最低价正好碰到 EQ，收盘 4054.52，收盘位置仍在上半区。</div></div><div class="mark"><button data-step="1320" title="定位到这根棒"><b>E</b>08:45</button><div>收盘 4051.70。区间位置约 46.7%，上行回撤约 53.3%，两者描述同一个收盘价。</div></div></section><h3>先固定两端，再选择量尺</h3><div class="formula">EQ = (4082.56 + 4024.70) ÷ 2 = 4053.63　｜　区间宽度 57.86</div><p><b>区间位置</b> = (收盘 − 区间低点) ÷ 区间宽度。高于中点属溢价，低于中点属折价，恰好 50% 属均衡。超过上下边界时界面提示区间外。</p><p><b>回撤价位</b> = 终点 + (起点 − 终点) × 比例。图上分为 0、23.6、38.2、50、61.8、78.6、100 七条刻度。此例 61.8% 约为 4046.80。当前回撤看收盘，最深回撤看终点之后的影线。</p><p><b>两个开关。</b>开启溢价 / 折价时，回撤共用强弱端点。单独开回撤时，用最近的反向摆动点对，影线触及起点即失效。同棒双极值或方向矛盾时等待。</p><aside>区间上下只表示相对位置。副图区间位置另取近 21 根的最高、最低，不必与本页相同。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 12 / 16</a></footer></article><article id="p13"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>时间与价格  /  SESSIONS</span></header><main><h2>前日、前周和时段如何划界？</h2><p class="lead">前日和上周以 MT5 日线为准。伦敦、纽约按图表上的固定时钟划分。两种日界可以落在不同的时刻。</p>
+ <figure data-num="11"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 15:30 — 10-29 08:15</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1255" max="1318" value="1318"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1257" title="定位到这根棒"><b>A</b>16:00</button><div>16:00 伦敦盘开始，色带内的最高、最低随 K 线逐根更新。</div></div><div class="mark"><button data-step="1277" title="定位到这根棒"><b>B</b>21:00</button><div>21:00 纽约盘开始。时段重叠，软件主图上悬停同一根可见两组高低。</div></div><div class="mark"><button data-step="1292" title="定位到这根棒"><b>C</b>00:45</button><div>00:45 棒收完即到 01:00。伦敦盘高低定为 4059.95 和 4027.93。</div></div><div class="mark"><button data-step="1312" title="定位到这根棒"><b>D</b>05:45</button><div>05:45 棒收完即到 06:00。纽约盘高低定为 4075.65 和 4024.70。</div></div><div class="mark"><button data-step="1313" title="定位到这根棒"><b>E</b>06:00</button><div>06:00 棒最高 4082.56，已经不属于纽约时段。纽约高点作为流动性来源被越过。</div></div></section><h3>分清价位的来源</h3><table><thead><tr><th>图层</th><th>边界</th><th>如何读取</th></tr></thead><tbody><tr><td>昨日高低</td><td>当前经纪商日之前的最近一根日线</td><td>周一一般回看上周五，遇停市按实际数据</td></tr><tr><td>上周高低</td><td>周一为起点的上一个自然周</td><td>取该周已有日线的最高、最低</td></tr><tr><td>伦敦 / 纽约</td><td>16:00–次日 01:00 / 21:00–次日 06:00</td><td>按开盘时刻归组，含开始、不含结束</td></tr></tbody></table><p>时段色带仅在 M1、M5、M15、H1 展示。起点未加载时显示「局部」。没有东京盘，也不自动切换夏令时。前日 / 前周线右侧的 × 表示已越界。对应的流动性候选会退出。</p><p>归档按原始时间戳加 8 小时显示。实时图先估算经纪商偏移。核对时应使用同一个数据源、同一个图表时钟。</p><aside>另一个「日内价位」按钮只在有 MT5 日线、非回放且回到最新位置时显示昨高、昨低和今开。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 13 / 16</a></footer></article><article id="p14"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>市场状态  /  CHANNEL · ER20</span></header><main><h2>右栏的八种行情状态怎么看？</h2><p class="lead">通道看近 40 根收盘的整体方向。BOS 和 CHoCH 看摆动点的突破。一次向上 BOS 与右栏显示交易区间可以同时出现。</p>
+ <figure data-num="12"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-28 22:00 — 10-29 08:45</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1281" max="1320" value="1320"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1281" title="定位到这根棒"><b>A</b>22:00</button><div>这是右侧最后一根对应的 40 根拟合窗口起点。</div></div><div class="mark"><button data-step="1307" title="定位到这根棒"><b>B</b>04:30</button><div>双向长影线扩大通道包络，包络宽度会受极值影响。</div></div><div class="mark"><button data-step="1320" title="定位到这根棒"><b>C</b>08:45</button><div>截至这一根，ER20 约 0.063，ATR14 约 15.28，重叠率约 27.6%，分类为交易区间。</div></div></section><h3>按顺序判断，命中第一项就停止</h3><table><thead><tr><th>顺序</th><th>图上状态</th><th>判定条件</th></tr></thead><tbody><tr><td>1</td><td>尖峰</td><td>末 3 根顺着拟合方向，且每根同向实体均大于 0.60 ATR</td></tr><tr><td>2</td><td>微型通道</td><td>最近 5 根低点依次不降或高点依次不升，方向匹配，ER > 0.52</td></tr><tr><td>3</td><td>极端震荡</td><td>ER < 0.12 且重叠率 > 62%</td></tr><tr><td>4</td><td>窄 / 正常 / 宽通道</td><td>拟合位移 > 2 ATR 且 ER > 0.28。宽度依次为 < 3、3 至 < 5、≥ 5 ATR</td></tr><tr><td>5</td><td>趋势型震荡</td><td>拟合位移 > 2 ATR，未命中上述任何一项</td></tr><tr><td>6</td><td>交易区间</td><td>其余情形</td></tr></tbody></table><p>上、下轨取最高和最低影线相对拟合线的最大偏差，拟合位移为斜率绝对值乘 39。此例位移约 11.28，低于 2 ATR。蓝线按图中最后一根计算，整段只表示这一时刻的拟合结果。</p><aside>ER20 = 20 根净位移绝对值 ÷ 逐根收盘变化绝对值之和。重叠率取最近 10 对相邻 K 线的交集幅度与合并跨度之比，再求平均。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 14 / 16</a></footer></article><article id="p15"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>实战复盘  /  SELF CHECK</span></header><main><h2>06:15 这根到底改变了什么？</h2><p class="lead">同一根 K 线可以让小缺口反向，同时只触及下方的大区间。停在图中 C，分别判断两个区域会怎样，再推进到 D。</p>
+ <figure data-num="13"><div class="figmeta"><strong>XAUUSD　·　M15</strong><span>10-29 04:45 — 10-29 08:30</span><span><em>■</em> 阳线　<u>■</u> 阴线</span></div><div class="plot"></div>
+ <div class="controls"><button data-act="home">回到起点</button><button data-act="back">− 1 根</button><input aria-label="回放进度" type="range" min="1308" max="1319" value="1319"><button data-act="next">＋ 1 根</button><button data-act="end">看全图</button></div>
+ <div class="readout" aria-live="polite"></div></figure>
+ <section class="marks"><div class="mark"><button data-step="1311" title="定位到这根棒"><b>A</b>05:30</button><div>收盘 4060.06。05:30 棒确认看涨 BB，区间为 4052.19 至 4057.71。</div></div><div class="mark"><button data-step="1313" title="定位到这根棒"><b>B</b>06:00</button><div>06:00 棒最低 4066.69，高于 A 的最高 4061.85。形成新的看涨 FVG。</div></div><div class="mark"><button data-step="1314" title="定位到这根棒"><b>C</b>06:15</button><div>06:15 棒最低 4056.67，收盘 4057.44。上面的小缺口翻空，下面的 BB 只是被测试。</div></div><div class="mark"><button data-step="1315" title="定位到这根棒"><b>D</b>06:30</button><div>06:30 棒收盘 4069.71，高于 IFVG 上沿 4066.69。IFVG 失效，而 BB 仍在。</div></div></section><h3>三道判断题</h3><div id="quiz"></div><aside>复盘路径　历史回放 → M15 → 主结构 → 2026 年 10 月 29 日。关闭 PA 诊断，定位到 05:30 附近，逐根前进。回放时间显示的是开盘标签。</aside></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 15 / 16</a></footer></article><article id="p16"><header><b><i>金</i> 金衡 / GOLDWATCH</b><span>查表　 /　REFERENCE</span></header><main><h2>标记没出现，先查哪一项？</h2>
+<p class="lead">先确认当前周期、主结构或内部结构、最后一根已收盘棒，再看菜单中的可见数量。下表可以在复盘时单独使用。</p>
+<table><thead><tr><th>对象</th><th>首次生效</th><th>何时消失或更新</th></tr></thead><tbody><tr><td>摆动点</td><td>极值右侧主结构 4 根、内部 2 根收完</td><td>确认后可回标，缩放时文字可能避让</td></tr><tr><td>BOS / CHoCH</td><td>收盘距离合格，加同向力度或二次收盘</td><td>事件留在确认时刻，旧标记可简化为圆点</td></tr><tr><td>FVG</td><td>三棒完成，方向、宽度、实体合格</td><td>下一根起，影线首次碰到近端就隐藏</td></tr><tr><td>IFVG</td><td>反向收穿原缺口至少 0.10 ATR</td><td>首测隐藏，反向收穿新区域远端失效</td></tr><tr><td>OB</td><td>突破、反向棒、位移及同向 FVG 齐全</td><td>后续影线到达远端即隐藏</td></tr><tr><td>BB</td><td>扫取不晚于击穿，击穿与 CHoCH 相隔 ≤ 5 根</td><td>回测保留，反向收盘穿过远端才失效</td></tr><tr><td>EQH / EQL</td><td>第二个同侧点确认后按容差配对</td><td>严格越过外沿，紫线停止延伸</td></tr><tr><td>BSL / SSL</td><td>候选确认后合并，每侧最多三组</td><td>越界移除来源，按优先级与距离重排</td></tr><tr><td>强弱端 / EQ</td><td>先确认强端，弱端确认后形成均衡线</td><td>新突破重选，保护点失守或端点不足时等待</td></tr></tbody></table>
+<h3>四个常见原因</h3>
+<ol><li><b>开关。</b>工具栏「结构」控制基础结构标记。结构图层中的 FVG 和 OB 与工具栏同步。关闭原区显示不影响计算 IFVG 或 BB。历史回放若开启 PA 诊断，先切回结构图。</li><li><b>数量。</b>右缘标注最近 3 个有效 FVG、2 个有效 OB。IFVG、BB 各选 2 个，优先与视窗相交的区域。「仅看近期」还会缩减老事件和摆动点。</li><li><b>时间。</b>结构最多使用截至右端的 1500 根已收盘 K 线。右栏行情状态需 40 根。图中未收盘的实时棒不参与结构确认。多周期方向按同一截止时刻各自计算。</li><li><b>波幅。</b>ATR14 为最近最多 14 根真实波幅的简单均值。真实波幅取本根高低差、最高与前收之差的绝对值、最低与前收之差的绝对值三者中的最大值。</li></ol>
+<div class="gloss"><b>版本核对</b>　打开「结构图层」查看「供需区域」。若只有 FVG 和 OB，请核对程序版本。本机旧版 trading-Q 副本缺少 ict.js，无法显示本手册介绍的五组新增 ICT 标记。</div>
+<div class="source">核对依据　Goldwatch / static 下的 structure.js、ict.js、structure_layers.js、charts.js 和 dashboard.js。样本取自本地 XAUUSD_M15 归档末 1500 根及同期日线。实际用图时，数据起点和时间偏移可能不同。版本核对日　2026-12-16。</div></main><footer><span>金衡　·　结构分析使用手册　　　XAUUSD　/　M15</span><a href="#p1">目录　 16 / 16</a></footer></article></div>
+<script>
+'use strict'
+const {series,figs,quiz}={"series":[["10-28 15:30",4033.68,4036.36,4032,4035.44],["10-28 15:45",4035.45,4036.18,4030.01,4030.11],["10-28 16:00",4030.07,4031.78,4028.46,4030.45],["10-28 16:15",4030.45,4034.35,4028.74,4032.5],["10-28 16:30",4032.48,4033.46,4027.93,4030.65],["10-28 16:45",4030.6,4031.05,4028.58,4030.48],["10-28 17:00",4030.48,4035.08,4027.95,4034.4],["10-28 17:15",4034.39,4038.14,4032.7,4038.1],["10-28 17:30",4038.13,4040.77,4035.85,4039.17],["10-28 17:45",4039.17,4044.6,4037.35,4044.37],["10-28 18:00",4044.39,4048.43,4042.77,4046.92],["10-28 18:15",4046.92,4051.68,4046.87,4050.54],["10-28 18:30",4050.53,4055.85,4048.4,4055.8],["10-28 18:45",4055.79,4058.13,4052.56,4052.81],["10-28 19:00",4052.8,4054.88,4049.61,4051.06],["10-28 19:15",4051.07,4055.78,4050.18,4051.3],["10-28 19:30",4051.33,4055.72,4050.52,4054.65],["10-28 19:45",4054.59,4055.58,4052.11,4055.42],["10-28 20:00",4055.39,4055.4,4047.97,4049.64],["10-28 20:15",4049.64,4050.48,4045.6,4046.06],["10-28 20:30",4046.08,4048.23,4044.64,4047.32],["10-28 20:45",4047.3,4047.35,4044.22,4044.86],["10-28 21:00",4044.83,4046.8,4042.89,4046.45],["10-28 21:15",4046.46,4047.61,4045.08,4047.02],["10-28 21:30",4047,4049.1,4046.58,4048.31],["10-28 21:45",4048.26,4049.04,4044.65,4045.27],["10-28 22:00",4045.28,4052.63,4044.13,4052.48],["10-28 22:15",4052.38,4059.95,4052.16,4056.56],["10-28 22:30",4056.59,4056.77,4053.28,4054.35],["10-28 22:45",4054.36,4055.05,4050.27,4053.14],["10-28 23:00",4053.13,4057.71,4052.19,4054.18],["10-28 23:15",4054.19,4054.59,4050.29,4051.68],["10-28 23:30",4051.68,4052.47,4045.65,4050.04],["10-28 23:45",4050.02,4051.65,4047.63,4049.67],["10-29 00:00",4049.68,4050.21,4045.17,4047.33],["10-29 00:15",4047.33,4048.65,4040.84,4041.58],["10-29 00:30",4041.72,4043.93,4036.66,4040.4],["10-29 00:45",4040.41,4042.96,4039.35,4041.57],["10-29 01:00",4041.5,4045.04,4040.97,4043.84],["10-29 01:15",4043.82,4045.93,4042.67,4043.21],["10-29 01:30",4043.22,4046.22,4040.54,4045.04],["10-29 01:45",4045.07,4045.21,4040.36,4041.66],["10-29 02:00",4041.67,4042.34,4035.81,4037.55],["10-29 02:15",4037.54,4041.07,4036.97,4040.1],["10-29 02:30",4040.04,4041.03,4038.62,4040.4],["10-29 02:45",4040.39,4048.12,4039.19,4042.37],["10-29 03:00",4042.3,4042.7,4040.67,4041.39],["10-29 03:15",4041.39,4041.89,4037.84,4038.35],["10-29 03:30",4038.19,4041.57,4037.69,4037.99],["10-29 03:45",4037.98,4041.48,4037.29,4040.33],["10-29 04:00",4040.35,4047.52,4030.16,4033.72],["10-29 04:15",4033.84,4037.11,4029.57,4036.12],["10-29 04:30",4036.15,4067.45,4024.7,4054.81],["10-29 04:45",4054.83,4061.73,4032.83,4032.84],["10-29 05:00",4032.93,4054.37,4027.25,4051.42],["10-29 05:15",4051.43,4055,4040.49,4054.68],["10-29 05:30",4054.72,4061.85,4049.05,4060.06],["10-29 05:45",4059.84,4075.65,4058.8,4075.27],["10-29 06:00",4075.07,4082.56,4066.69,4068.86],["10-29 06:15",4068.82,4069.96,4056.67,4057.44],["10-29 06:30",4057.44,4069.95,4055.32,4069.71],["10-29 06:45",4069.74,4070.99,4066.86,4067.18],["10-29 08:00",4067.09,4069.06,4062.42,4062.74],["10-29 08:15",4062.85,4063.77,4053.63,4054.52],["10-29 08:30",4054.47,4056.54,4053.55,4053.77],["10-29 08:45",4053.76,4054.25,4050.95,4051.7],["10-29 09:00",4051.7,4056.88,4050.63,4055.06],["10-29 09:15",4055.06,4056.16,4050.79,4052.64],["10-29 09:30",4052.63,4055.35,4051.1,4052.33],["10-29 09:45",4052.28,4058.15,4052.28,4054.17],["10-29 10:00",4054.32,4055.5,4043.97,4044.38],["10-29 10:15",4044.37,4047.6,4039.61,4042.14],["10-29 10:30",4042.18,4043.79,4036.7,4039.44],["10-29 10:45",4039.4,4039.84,4036.11,4036.68],["10-29 11:00",4036.62,4055.68,4036.16,4053.61],["10-29 11:15",4053.64,4068.68,4052.69,4065.61],["10-29 11:30",4065.78,4066.8,4052.42,4055.55],["10-29 11:45",4055.53,4065.94,4050.65,4062.29],["10-29 12:00",4062.35,4064.56,4049.22,4052.47],["10-29 12:15",4052.47,4054.29,4045.58,4045.65],["10-29 12:30",4045.67,4046.72,4039.61,4043.09],["10-29 12:45",4042.97,4050.16,4042.01,4047.44]],"figs":[{"a":1266,"b":1288,"marks":[[1268,"前一个摆动高点为 4058.13，右侧四根走完后才能用它做比较。"],[1277,"低点 4042.89 比前一低点 4027.93 更高。22:00 这根收盘后确认 HL。"],[1282,"最高价 4059.95 暂时高于前高。此刻只能把它当作候选高点。"],[1286,"四根右侧 K 线都没达到 4059.95。主结构确认 HH，价位仍取 C 的最高价。"]],"bands":[[1272,1282,4058.13,4058.13,"前高","#275ba5"],[1281,1288,4042.89,4042.89,"HL","#087f75"],[1286,1288,4059.95,4059.95,"HH","#b64048"]],"sessions":[]},{"a":1296,"b":1314,"marks":[[1300,"最高 4048.12，到 03:45 这根收盘才确认。随后把这里当作上方结构位。"],[1305,"收盘 4033.72 跌破 4035.81，延续前一次向下突破，记 BOS ↓。"],[1307,"收盘 4054.81 越过 4048.12，改写刚才的空头方向，记 CHoCH ↑。"],[1312,"收盘 4075.27 再次上破已确认高点 4067.45，这次记 BOS ↑。"]],"bands":[[1301,1305,4035.81,4035.81,"BOS ↓","#b64048"],[1304,1307,4048.12,4048.12,"CHoCH ↑","#275ba5"],[1311,1312,4067.45,4067.45,"BOS ↑","#087f75"]],"sessions":[]},{"a":1288,"b":1303,"marks":[[1290,"向下突破 4042.89，开启一段最多 10 根的反抽观察期。"],[1291,"最高 4043.93 穿过突破位，收盘 4040.40 仍在下方，记「反抽」。"],[1297,"最低 4035.81 刺穿前低 4036.66，收盘 4037.55 回到上方，记「扫前低」。"],[1300,"最高 4048.12 刺穿前高 4046.22，收盘 4042.37 回到下方，记「扫前高」。"]],"bands":[[1288,1291,4042.89,4042.89,"反抽","#ac6217"],[1295,1297,4036.66,4036.66,"扫前低","#087f75"],[1299,1300,4046.22,4046.22,"扫前高","#b64048"]],"sessions":[]},{"a":1285,"b":1296,"marks":[[1289,"第一根最低价 4045.17。这个价位将成为看跌缺口的上沿。"],[1290,"中棒从 4047.33 跌至 4041.58，阴线实体 5.75，方向和幅度都合格。"],[1291,"第三根最高价 4043.93。与 A 的最低价相差 1.24，确认 FVG ↓。"],[1293,"最高价 4045.04 已触及近端 4043.93。回补约 89.5%，还差 0.13 才填满，原区已隐藏。"]],"bands":[[1291,1293,4043.93,4045.17,"FVG ↓","#b64048"]],"sessions":[]},{"a":1322,"b":1336,"marks":[[1326,"看跌 FVG 在 4047.60 至 4052.28 之间成立。此前只知道它是看跌缺口。"],[1329,"最高 4055.68，收盘 4053.61。原 FVG 首触隐藏，同一根确认看涨 IFVG。"],[1332,"最低 4050.65 回到区域，收盘 4062.29。记录首次回测，IFVG 色块退出。"],[1334,"收盘 4045.65 跌破下沿 4047.60，后台记录该看涨 IFVG 最终失效。"]],"bands":[[1326,1329,4047.6,4052.28,"FVG ↓","#b64048"],[1329,1332,4047.6,4052.28,"IFVG ↑","#275ba5"]],"sessions":[]},{"a":1281,"b":1300,"marks":[[1285,"23:00 阳线是后续下破前最近一根阳线。记录完整高低 4052.19 至 4057.71。"],[1290,"向下 BOS 收于 4041.58。位移合格，此时还缺一根 K 线确认同向 FVG。"],[1291,"00:30 棒补齐看跌 FVG。高点未到候选区远端，原阳线区间成为 OB ↓。"],[1293,"价格进入低处的小 FVG，却没到 OB 的下沿。二者分别判断触及。"]],"bands":[[1291,1300,4052.19,4057.71,"OB ↓","#b64048"],[1291,1293,4043.93,4045.17,"FVG ↓","#ac6217"]],"sessions":[]},{"a":1289,"b":1321,"marks":[[1291,"看跌 OB 确认。价格区间为 4052.19 至 4057.71，来源见上一页。"],[1297,"扫前低后收回，满足看涨 BB 的扫取条件。"],[1307,"04:30 棒出现 CHoCH ↑。影线已穿过原区，收盘 4054.81 仍在区内。"],[1311,"05:30 收盘 4060.06，高于上沿。与 C 相隔 4 根，确认 BB ↑。"],[1314,"最低价 4056.67 进入 BB。首触保留色块，显示已回测的深度。"],[1320,"08:45 收盘 4051.70，低于下沿 4052.19，BB 失效。"]],"bands":[[1291,1307,4052.19,4057.71,"OB ↓","#b64048"],[1311,1320,4052.19,4057.71,"BB ↑","#087f75"]],"sessions":[]},{"a":1287,"b":1307,"marks":[[1291,"第一处低点 4036.66。右侧四根确认前，系统还不能拿它配对。"],[1297,"第二处低点 4035.81，先扫过第一处低点。两点差 0.85，第二点尚未确认。"],[1301,"03:00 棒完成确认。前 ATR 约 5.31，容差约 1.06，等低线取更低的 4035.81。"],[1305,"最低 4030.16，收盘 4033.72 仍在下方。等低线结束，属于越界。"]],"bands":[[1295,1297,4036.66,4036.66,"前低","#ac6217"],[1301,1305,4035.81,4035.81,"EQL","#804dad"]],"sessions":[]},{"a":1275,"b":1305,"marks":[[1282,"22:15 出现摆动高点候选 4059.95，也成为本次伦敦盘最高价。"],[1292,"00:45 棒收完，伦敦时段结束。完整时段高点现在可以和摆动高点合并。"],[1301,"03:00 这根收完，4035.81 同时来自摆动低点和 EQL，对应 SSL。"],[1305,"价格越过 4035.81，原来的这条 SSL 退出。其他未被穿越的来源继续参与筛选。"]],"bands":[[1292,1305,4059.95,4059.95,"BSL","#b64048"],[1301,1305,4035.81,4035.81,"SSL","#087f75"]],"sessions":[]},{"a":1302,"b":1320,"marks":[[1307,"04:30 棒低至 4024.70，同时出现向上 CHoCH。它自己的低点还不能立即当作保护点。"],[1311,"四根右侧 K 线走完。04:30 那根的低点 4024.70 至此成为可用摆动低点。"],[1312,"向上 BOS 确认，当前最近的合格低点 4024.70 成为强低。新弱高尚未确认。"],[1313,"06:00 触及 4082.56，暂时只能看作高点候选。"],[1317,"08:00 棒是右侧第 4 根有效 K 线。4082.56 成为弱高，区间两端齐全。"]],"bands":[[1312,1320,4024.7,4024.7,"强低","#087f75"],[1317,1320,4082.56,4082.56,"弱高","#b64048"]],"sessions":[]},{"a":1305,"b":1326,"marks":[[1307,"这段上行的起点为 4024.70。按图中波段方向，起点对应 100% 回撤。"],[1313,"最高 4082.56 是终点候选，终点对应 0% 回撤。"],[1317,"弱高确认，区间中点 EQ 为 4053.63。此时才能绘制本组溢价 / 折价。"],[1318,"最低价正好碰到 EQ，收盘 4054.52，收盘位置仍在上半区。"],[1320,"收盘 4051.70。区间位置约 46.7%，上行回撤约 53.3%，两者描述同一个收盘价。"]],"bands":[[1317,1326,4053.63,4082.56,"溢价区","#b64048"],[1317,1326,4024.7,4053.63,"折价区","#087f75"],[1317,1326,4053.63,4053.63,"EQ","#275ba5"]],"sessions":[]},{"a":1255,"b":1318,"marks":[[1257,"16:00 伦敦盘开始，色带内的最高、最低随 K 线逐根更新。"],[1277,"21:00 纽约盘开始。时段重叠，软件主图上悬停同一根可见两组高低。"],[1292,"00:45 棒收完即到 01:00。伦敦盘高低定为 4059.95 和 4027.93。"],[1312,"05:45 棒收完即到 06:00。纽约盘高低定为 4075.65 和 4024.70。"],[1313,"06:00 棒最高 4082.56，已经不属于纽约时段。纽约高点作为流动性来源被越过。"]],"bands":[],"sessions":[[1257,1292,"伦敦","#804dad"],[1277,1312,"纽约","#ac6217"]]},{"a":1281,"b":1320,"marks":[[1281,"这是右侧最后一根对应的 40 根拟合窗口起点。"],[1307,"双向长影线扩大通道包络，包络宽度会受极值影响。"],[1320,"截至这一根，ER20 约 0.063，ATR14 约 15.28，重叠率约 27.6%，分类为交易区间。"]],"bands":[],"sessions":[],"channel":[[4073.30824765,4084.58382083],[4017.18295122,4028.45852439]]},{"a":1308,"b":1319,"marks":[[1311,"收盘 4060.06。05:30 棒确认看涨 BB，区间为 4052.19 至 4057.71。"],[1313,"06:00 棒最低 4066.69，高于 A 的最高 4061.85。形成新的看涨 FVG。"],[1314,"06:15 棒最低 4056.67，收盘 4057.44。上面的小缺口翻空，下面的 BB 只是被测试。"],[1315,"06:30 棒收盘 4069.71，高于 IFVG 上沿 4066.69。IFVG 失效，而 BB 仍在。"]],"bands":[[1311,1319,4052.19,4057.71,"BB ↑","#087f75"],[1313,1314,4061.85,4066.69,"FVG ↑","#275ba5"],[1314,1315,4061.85,4066.69,"IFVG ↓","#804dad"]],"sessions":[]}],"quiz":[["B 棒形成 FVG，能否当根就说已回补？",false,"首触检查从下一根开始。形成 FVG 的第三根本来就构成边界。"],["C 棒能否直接确认看跌 IFVG？",true,"收盘比原下沿低 4.41，超过前 ATR 的 0.10 倍约 1.48。首触和反向确认可以同棒完成。"],["C 棒最低价低于 BB 上沿，能否判定看涨 BB 失效？",false,"进入约 18.8%，收盘仍高于下沿。直到 08:45 棒收在 4051.70，才确认失效。"]]};
+const row=i=>series[i-1255], $=s=>document.querySelector(s), all=s=>Array.from(document.querySelectorAll(s))
+const nval=n=>n.toFixed(2)
+function candle(x,y,w,r){
+ const [,o,h,l,c]=r,clr=c>=o?'#087f75':'#b64048'
+ return '<path d="M'+x+' '+y(h)+' V'+y(l)+'" stroke="'+clr+'" stroke-width="1.4"/><rect x="'+(x-w/2)+'" y="'+Math.min(y(o),y(c))+'" width="'+w+'" height="'+Math.max(1.4,Math.abs(y(o)-y(c)))+'" fill="'+clr+'"><title>'+r[0]+'　开 '+nval(o)+'　高 '+nval(h)+'　低 '+nval(l)+'　收 '+nval(c)+'</title></rect>'
+}
+function svg(w,h,s,label){return '<svg viewBox="0 0 '+w+' '+h+'" xmlns="http://www.w3.org/2000/svg" aria-label="'+label+'">'+s+'</svg>'}
+$('.bar').innerHTML=svg(700,65,series.slice(20,70).map((r,i)=>candle(7+i*14,v=>61-(v-4020)*.82,8,r)).join('').replaceAll('#087f75','#57c9b7').replaceAll('#b64048','#efc577'),'黄金 M15 走势')
+all('.toc a').forEach(a=>$('nav div').append(a.cloneNode(true)))
+all('nav a').forEach(a=>$('nav select').add(new Option(a.textContent.slice(0,2)+'　'+a.textContent.slice(2),a.hash)))
+$('nav select').onchange=e=>location.hash=e.target.value
+$('#print').onclick=()=>window.print()
+function active(){
+ const curr=all('article').filter(a=>a.getBoundingClientRect().top<innerHeight*.35).pop()||$('article')
+ all('nav a').forEach(a=>a.classList.toggle('sel',a.hash==='#'+curr.id))
+ if(document.activeElement!==$('nav select'))$('nav select').value='#'+curr.id
+}
+window.addEventListener('scroll',active,{passive:true});active()
+function draw(f,t){
+ const {a,b,marks,bands,sessions,channel}=f,rr=series.slice(a-1255,b-1254)
+ const dx=556/(b-a+1),x=i=>50+dx*(i-a+.5),hi=Math.ceil(Math.max(...rr.map(r=>r[2]),...bands.map(d=>d[3]),...(channel||[]).flat())),lo=Math.floor(Math.min(...rr.map(r=>r[3]),...bands.map(d=>d[2]),...(channel||[]).flat()))
+ const y=v=>183-143*(v-lo)/(hi-lo)
+ let s=''
+ function line(l,u,r,v,c,dash='',w=1){s+='<path d="M'+l+' '+u+' L'+r+' '+v+'" stroke="'+c+'" stroke-width="'+w+'" stroke-dasharray="'+dash+'"/>'}
+ function txt(l,u,m,c='#4b6071',align='middle',bold=false){s+='<text x="'+l+'" y="'+u+'" text-anchor="'+align+'" font-size="12" font-weight="'+(bold?700:400)+'" fill="'+c+'">'+m+'</text>'}
+ function rect(l,u,w,h,c,o){s+='<rect x="'+l+'" y="'+u+'" width="'+w+'" height="'+h+'" fill="'+c+'" fill-opacity="'+o+'"/>'}
+ for(let k=0;k<5;k++){
+  const v=Math.round(lo+k*(hi-lo)/4)
+  line(50,y(v),606,y(v),'#dfe7ea')
+  txt(43,y(v)+4,v,undefined,'end')
+  const idx=a+Math.round((b-a)*k/4)
+  txt(x(idx),211,row(idx)[0].slice(-5))
+ }
+ sessions.forEach(([i,j,name,color])=>{
+  if(i>t)return
+  rect(x(i)-dx/2,29,(Math.min(j,t)-i+1)*dx,161,color,.09)
+  txt(x(i)+1,53,name,color,'start',true)
+ })
+ const labels=[]
+ bands.forEach(([i,j,l,h,name,color])=>{
+  if(i>t)return
+  const start=x(i),end=x(Math.min(t,j))+.43*dx
+  if(l!==h){
+   rect(start,y(h),end-start,y(l)-y(h),color,.20)
+   line(start,y(h),end,y(h),color,'4 2',1.4)
+  }
+  line(start,y(l),end,y(l),color,l===h&&!name.startsWith('弱')?'':'4 2',l===h?2:1.4)
+  if(t<j&&/^(BOS|CHoCH|扫|反抽)/.test(name))name=nval(l)
+  labels.push({pos:y((h+l)/2),name,color,end})
+ })
+ if(channel && t===b)channel.forEach(([l,h])=>line(x(a),y(l),x(b),y(h),'#2860aa','5 3',1.6))
+ labels.sort((m,n)=>m.pos-n.pos)
+ let last=24
+ labels.forEach(({pos,name,color,end},k)=>{
+  const loc=last=Math.max(last+18,Math.min(pos,185-(labels.length-k-1)*18))
+  line(end,pos,607,pos,'#a3b5bf','1 5',.85);line(607,pos,618,loc,color,'',1)
+  txt(622,loc+4,name,color,'start',true)
+ })
+ if(t<b)rect(x(t)-dx/2,30,dx,159,'#f0b342',.14)
+ let prev=-100
+ marks.forEach(([i],k)=>{
+  if(i>t)return
+  const cy=(x(i)-prev<22)?35:14
+  if(cy===14)prev=x(i)
+  line(x(i),cy+10,x(i),y(row(i)[2])-2,'#b08844','3 3')
+  s+='<g role="button" aria-label="定位到 '+row(i)[0]+'" data-index="'+i+'"><circle cx="'+x(i)+'" cy="'+cy+'" r="10" fill="'+(i===t&&t<b?'#087f75':'#16374b')+'"/>'
+  txt(x(i),cy+4,'ABCDEF'[k],'white','middle',true);s+='</g>'
+ })
+ for(let i=a;i<=t;i++)s+=candle(x(i),y,Math.min(17,dx*.62),row(i))
+ return svg(690,222,s,row(a)[0]+' 至 '+row(t)[0]+' 的黄金 M15 教学图')
+}
+const players=all('figure').map(el=>{
+ const f=figs[+el.dataset.num],input=el.querySelector('input'),plot=el.querySelector('.plot')
+ const notes=Array.from(el.nextElementSibling.querySelectorAll('button'))
+ function show(i,scroll=false){
+  input.value=i;i=+input.value
+  plot.innerHTML=draw(f,i)
+  const [d,o,h,l,c]=row(i)
+  el.querySelector('.readout').textContent=d+'　开 '+nval(o)+'　高 '+nval(h)+'　低 '+nval(l)+'　收 '+nval(c)
+  notes.forEach(n=>n.parentElement.classList.toggle('active',+n.dataset.step===i&&i<f.b))
+  el.querySelectorAll('button').forEach(b=>b.disabled=['home','back'].includes(b.dataset.act)?i===f.a:i===f.b)
+  if(scroll)plot.scrollLeft=(i-f.a+.5)/(f.b-f.a+1)*plot.scrollWidth-plot.clientWidth*.57
+ }
+ notes.forEach(btn=>btn.onclick=()=>show(+btn.dataset.step,true))
+ el.onclick=e=>{
+  const g=e.target.closest('g[data-index]')
+  if(g)show(+g.dataset.index,true)
+  const k=e.target.dataset.act
+  if(k)show(({home:f.a,back:+input.value-1,next:+input.value+1,end:f.b})[k],true)
+ }
+ input.oninput=()=>show(+input.value,true)
+ show(f.b)
+ return {show,input,f}
+})
+let saved
+window.addEventListener('beforeprint',()=>{saved=players.map(p=>p.input.value);players.forEach(p=>p.show(p.f.b))})
+window.addEventListener('afterprint',()=>{if(saved)players.forEach((p,j)=>p.show(saved[j],true))})
+quiz.forEach(([q,yes,why],i)=>{
+ const div=document.createElement('div')
+ div.innerHTML='<div class="choice"><strong>'+(i+1)+'　'+q+'</strong><button>能</button><button>不能</button></div><div class="answer" hidden><b>'+(yes?'能。':'不能。')+'</b>'+why+'</div>'
+ const answer=div.lastElementChild,buttons=div.querySelectorAll('button')
+ buttons.forEach((btn,k)=>btn.onclick=()=>{
+  buttons.forEach(b=>b.classList.toggle('chosen',b===btn))
+  answer.hidden=false;answer.firstElementChild.textContent=((k===0)===yes?'答对了。':'再看一下。')+(yes?'能。':'不能。')
+ })
+ $('#quiz').append(div)
+})
+</script>
+</body>
+</html>
