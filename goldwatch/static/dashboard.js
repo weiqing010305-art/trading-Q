@@ -1,12 +1,14 @@
 'use strict';
 const S={page:'gold',tf:'M15',now:Date.now()/1000,gold:{},depth:[],tape:[],seconds:[],bins:[],moves:[],cursor:0,light:true,lowerPA:"er",smc:true,internal:false,channel:true,fvg:true,ob:true,
- rows:[],history:[],replay:[],pos:0,pan:0,count:0,lower:'both',minutes:15,depthSeconds:3,foot:false,flowZoom:null,
- footSeconds:300,footCount:20,showDelta:true,showPoc:true,showImbalance:true,
+ rows:[],history:[],replay:[],pos:0,pan:0,count:0,depthSeconds:60,flowZoom:null,
+ footCount:60,
  ema:true,vol:true,bubbles:true,bands:true,profile:true,mark:null,draw:false,online:false,alarm:null,levels:false,
  date:'',minDate:'',maxDate:''};
 const historyModes={dim:'历史淡显',detail:'历史详显',recent:'仅看近期'};
 S.historyMode='dim';
-S.layers={confirm:true,pools:true,previous:false,fib:false,sessions:false};
+S.layers={pools:true,previous:false,fib:false,sessions:false,
+ swings:true,breaks:true,sweeps:true,ifvg:true,breaker:true,
+ premium:false,liquidity:true,fvg:true,ob:true};
 try{
  S.light=localStorage.getItem('goldwatch.light')!=='false';
  const mode=localStorage.getItem('goldwatch.structureHistory');
@@ -15,12 +17,19 @@ try{
  for(const k of Object.keys(S.layers))if(typeof saved?.[k]==='boolean')S.layers[k]=saved[k]
 }catch{}
 const smcMenu=$('smcMenu');
+S.fvg=S.layers.fvg;S.ob=S.layers.ob;
 for(const input of smcMenu.querySelectorAll('input'))input.checked=S.layers[input.value];
-smcMenu.onchange=e=>{
- S.layers[e.target.value]=e.target.checked;
+function setLayer(key,enabled){
+ S.layers[key]=enabled;
+ if(key==='fvg'||key==='ob'){
+  S[key]=enabled;
+  smcMenu.querySelector('[value="'+key+'"]').checked=enabled;
+  document.querySelector('#tools [data-c="'+key+'"]')?.classList.toggle('on',enabled)
+ }
  try{localStorage.setItem('goldwatch.smcLayers',JSON.stringify(S.layers))}catch{}
  draw()
-};
+}
+smcMenu.onchange=e=>setLayer(e.target.value,e.target.checked);
 const icons={
  alarm:'<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
  settings:'<path d="M10 2h4l.6 2.4 2 .9 2.2-1.1 2.5 3.6-1.8 1.9.3 2.3-.3 2.3 1.8 1.9-2.5 3.6-2.2-1.1-2 .9L14 22h-4l-.6-2.4-2-.9-2.2 1.1-2.5-3.6 1.8-1.9-.3-2.3.3-2.3-1.8-1.9 2.5-3.6 2.2 1.1 2-.9Z"/><circle cx="12" cy="12" r="3.5"/>',
@@ -37,7 +46,7 @@ const dot=ok=>'<i class="dot '+(ok?'good':'warn')+'"></i>';
 const safe=x=>String(x).replace(/[&<>"']/g,v=>'&#'+v.charCodeAt(0)+';');
 function notify(msg){
  $('notice').textContent=msg;clearTimeout(S.msgid);
- S.msgid=setTimeout(()=>$('notice').textContent='',8000)
+ S.msgid=setTimeout(()=>{$('notice').textContent='';S.msgid=null},8000)
 }
 function updateMarketStatus(){
  const replay=S.page==='replay',g=S.gold,live=!S.cursor&&!replay&&onlineGold();
@@ -56,28 +65,30 @@ const space='<span class="push"></span>',sep='<span class="sep"></span>';
 function controls(){
  const flow=S.page==='flow', replay=S.page==='replay';
  const periods=Object.keys(structureSeconds).map(v=>btn(v,v,S.tf===v)).join('');
+ const panel=panelControl();
  const spans=flow?flowControls():'';
- const charts=btn('heat',icon('heat')+'市场深度',!S.foot,'市场深度 · 滚轮放大或双击 K 线查看足迹')+
-  btn('foot','报价足迹',S.foot)+sep+spans+sep+
+ const charts=spans+sep+
   btn('zoomOut','−',false,'缩小')+btn('zoomIn','＋',false,'放大看足迹')+btn('zoomReset',icon('reset'),false,'还原缩放');
  const history='<select id="structureHistory" aria-label="历史标记" title="历史标记 · 悬停 K 线查看事件和区域详情">'+
   Object.entries(historyModes).map(([key,name])=>'<option value="'+key+'" '+(S.historyMode===key?'selected':'')+'>'+name+'</option>').join('')+'</select>';
  const layers=btn('smc','结构',S.smc)+btn('internal',S.internal?'内部结构':'主结构',S.internal,S.internal?'切换到主结构（左右各 4 根）':'切换到内部结构（左右各 2 根）')+history+
  '<button type="button" popovertarget="smcMenu">结构图层 ▾</button>'+btn('channel','通道',S.channel)+btn('fvg','FVG',S.fvg)+btn('ob','OB',S.ob);
  const paTools=(replay?btn('paReplay','PA 诊断',PA.replay):'')+(usingPA()?btn('paZones','支撑阻力',PA.zones)+btn('paBreak','突破标记',PA.breaks):'');
- $('tools').innerHTML=(flow?charts+sep+(S.foot?btn('showDelta','Delta',S.showDelta,'列底净上调次数')+btn('showPoc','POC',S.showPoc,'灰底标记报价最密价')+btn('showImbalance','报价失衡',S.showImbalance,'上下调次数相差至少三倍'):btn('bands','密集带',S.bands,'分段累计盘口量最高的价位区间，连接首次和末次出现'))+btn('bubble','气泡',S.bubbles)+btn('profile','报价分布',S.profile)+btn('latest','最近记录',false,'跳到最新保存的盘口快照'):
- periods+sep+btn('theme',S.light?'白底':'深底',false,'切换黑白 K 线 / 深色 K 线')+paTools+(S.page==='analysis'||(replay&&!usingPA())?layers:'')+btn('ema','EMA 20',S.ema)+(S.page==='analysis'?'':btn('vol',icon('bars')+'报价次数',S.vol))+(S.gold.daily?.length===2&&!replay?btn('levels','日内价位',S.levels,'今日开盘、昨日高低'):'')+btn('pen',icon('pen')+'水平线',S.draw,'点击图表放置水平线，右键清除'))+
- space+(flow?'':btn('reset',icon('reset'),false,'恢复视图'))+btn('full',icon('expand'),false,'切换大图 · Esc 退出');
+ $('tools').innerHTML=(flow?charts+sep+btn('bands','密集带',S.bands,'分段累计盘口量最高的价位区间，连接首次和末次出现')+btn('bubble','气泡',S.bubbles)+btn('profile','报价分布',S.profile)+btn('latest','最近记录',false,'跳到最新保存的盘口快照'):
+ periods+sep+btn('theme',S.light?'白底':'深底',false,'切换黑白 K 线 / 深色 K 线')+paTools+(S.page==='analysis'||(replay&&!usingPA())?layers:'')+btn('ema','EMA 20',S.ema)+(S.page==='analysis'?btn('similar','历史相似形态'):'')+(S.gold.daily?.length===2&&!replay?btn('levels','日内价位',S.levels,'今日开盘、昨日高低'):'')+btn('pen',icon('pen')+'水平线',S.draw,'点击图表放置水平线，右键清除'))+
+ space+(flow?'':btn('reset',icon('reset'),false,'恢复视图'))+(S.page==='gold'?'':btn('full',icon('expand'),false,'切换大图 · Esc 退出'));
+ const anchor=$('tools').querySelector(flow?'#depthSeconds':'[data-c="D1"]');
+ (flow?anchor.parentElement:anchor).after(panel);setupLayout();
  if(S.page==='pa'){
-  $('subhead').innerHTML='<b>PA_Agent</b>'+sep+btn('paFrames','多周期',!PA.geometry)+btn('paBars','逐根形态',PA.geometry)+space+'<small>按图中末根已收盘 K 线对齐</small>';
-  return
+  PA.geometry=S.panel==='candles';
+  if(PA.data?.selected&&['frames','candles'].includes(S.panel))paDesk()
  }
  if(replay){
   $('subhead').innerHTML='<b>历史回放</b><input aria-label="回放日期" id="date" type="date" value="'+S.date+'" min="'+S.minDate+'" max="'+S.maxDate+'">'+btn('load','跳转')+sep+btn('prev','上一步')+btn('play',S.timer?'暂停':'播放',true)+btn('next','下一步')+'<select aria-label="播放速度" id="speed">'+[1,2,5,10].map(n=>'<option '+(n===S.speed?'selected':'')+' value="'+n+'">'+n+'×</option>').join('')+'</select>'+space+'<small id="replayTime"></small>';
  }else{
-  $('subhead').innerHTML=S.page==='analysis'?'<b>结构指标</b>'+sep+btn('er','趋势效率',S.lowerPA==='er')+btn('atr','ATR 14',S.lowerPA==='atr')+btn('loc','区间位置',S.lowerPA==='loc')+sep+btn('similar','历史相似形态')+space+'<small>与主图同步 · 仅已收盘</small>':
+  $('subhead').innerHTML=
     flow?'<b>深度回放</b>'+btn('lag','− 30 秒')+btn('advance','+ 30 秒')+'<input type="datetime-local" step="1" id="at" aria-label="快照时间" value="'+dt(S.cursor||S.now).slice(0,19).replace(' ','T')+'">'+btn('seek','跳转')+(S.cursor?btn('runDepth',S.playDepth?'暂停':'播放',!!S.playDepth):'')+btn('resume','回到实时',!S.cursor)+space+btn('csv','导出逐笔','', '导出最近 150 条原始报价 CSV'):
-   '<b>XAUUSD</b>'+sep+btn('both','叠加',S.lower==='both')+btn('rate','报价频率',S.lower==='rate')+btn('spread','点差',S.lower==='spread')+space+'<small>近 5 分钟 · MT5</small>'
+    '';
  }
 }
 let paging={};
@@ -122,6 +133,7 @@ function render(){
  updateMarketStatus();if(S.page==='brief')updateBriefStatus();else draw()
 }
 const get=async path=>{
+ if(pane&&parent.chartRequest&&/^(state|micro|bars)\?/.test(path))return parent.chartRequest(path);
  const response=await fetch('/api/'+path,{cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(!response.ok)throw Error(response.status);return response.json()
 };
@@ -171,7 +183,6 @@ function layout(){
  document.body.classList.toggle('brief',S.page==='brief');
 
  document.body.classList.toggle('withPA',usingPA());
- document.body.classList.toggle('paView',S.page==='pa');
  if(!usingPA())resetPA();
  document.body.classList.toggle('analysis',S.page==='analysis');
  document.body.classList.toggle('full',!!S.full);
@@ -205,17 +216,16 @@ function toggle(e){
  }else if(v==='paReplay')PA.replay=!PA.replay;
  else if(v==='paZones')PA.zones=!PA.zones;
  else if(v==='paBreak')PA.breaks=!PA.breaks;
- else if(v==='paFrames'||v==='paBars'){PA.geometry=v==='paBars';if(PA.data?.selected)paDesk()}
- else if(v.startsWith('period')){
-  S.footSeconds=Number(v.slice(6));S.flowZoom=null;loadFootHistory()
+ else if(v==='followFoot'){
+  if(S.cursor){seek(0);return}
+  if(S.flowZoom)S.flowZoom.first=null;
+  loadFootHistory()
  }
- else if(['showDelta','showPoc','showImbalance'].includes(v))S[v]=!S[v]
  else if(v==='zoomReset'||v==='zoomIn'||v==='zoomOut'){
   zoomFlow(v==='zoomReset'?'reset':v==='zoomIn'?1.45:1/1.45);return
  }
- else if(['rate','both','spread'].includes(v))S.lower=v;
- else if(['atr','loc','er'].includes(v))S.lowerPA=v;
- else if(['smc','internal','channel','ob','fvg'].includes(v))S[v]=!S[v];
+ else if(v==='ob'||v==='fvg'){setLayer(v,!S[v]);return}
+ else if(['smc','internal','channel'].includes(v))S[v]=!S[v];
  else if(v==='similar'){similarHistory();return}
  else if(v==='csv'){
   if(!S.tape.length){notify('暂无可导出的报价');return}
@@ -228,7 +238,7 @@ function toggle(e){
  else if(v==='seek'){const t=Date.parse($('at').value+'+08:00')/1000;if(t>0)seek(t);return}
  else if(v==='resume'){seek(0);return}
  else if(v==='lag'||v==='advance'){seek((S.cursor||S.now)+(v==='lag'?-30:30));return}
- else if(['ema','vol','full','profile','levels','bands'].includes(v))S[v]=!S[v];
+ else if(['ema','full','profile','levels','bands'].includes(v))S[v]=!S[v];
  else if(v==='pen'){S.draw=!S.draw;if(S.draw)notify('单击设线，右键清除')}
  else if(v==='reset'){S.pan=S.count=0;S.mark=null;S.draw=false}
  else if(v==='theme'){
@@ -240,7 +250,6 @@ function toggle(e){
   return
  }
  else if(v==='bubble')S.bubbles=!S.bubbles;
- else if(v==='heat'||v==='foot'){S.foot=v==='foot';S.flowZoom=null;refreshDepth()}
  else if(v==='load'){if($('date').value)loadHistory(true,$('date').value);return}
  else if(v==='next'||v==='prev'){stop();step(v==='next'?1:-1);controls();return}
  else if(v==='play'){play();return}
@@ -251,7 +260,8 @@ smcMenu.onbeforetoggle=e=>{
  if(e.newState!=='open')return;
  const rect=document.querySelector('[popovertarget="smcMenu"]').getBoundingClientRect();
  smcMenu.style.top=rect.bottom+6+'px';
- smcMenu.style.left=Math.max(2,Math.min(rect.left,innerWidth-318))+'px'
+ smcMenu.style.left=Math.max(4,Math.min(rect.left,innerWidth-628))+'px';
+ smcMenu.style.maxHeight=Math.max(120,innerHeight-rect.bottom-14)+'px'
 };
 smcMenu.ontoggle=e=>{
  if(e.newState==='open'){
@@ -261,11 +271,10 @@ smcMenu.ontoggle=e=>{
 };
 $('tools').onchange=e=>{
  const field=e.target.id;
- if(['minutes','depthSeconds','footCount'].includes(field)){
-  S[field]=Number(e.target.value);S.flowZoom=null;
-  if(field==='minutes')refreshDepth();
-  if(field==='footCount')loadFootHistory();
-  layout();return
+ if(field==='depthSeconds'){
+  S.depthSeconds=Number(e.target.value);S.flowZoom=null;S.drag=null;S.fill=null;
+  S.mouse=S.submouse=null;$('tip').hidden=$('subtip').hidden=true;
+  scheduleFootHistory();layout();return
  }
  if(field!=='structureHistory')return;
  S.historyMode=e.target.value;
@@ -286,8 +295,11 @@ for(const [id,name,tip] of [['price','mouse','tip'],['delta','submouse','subtip'
   if(S.drag&&S.drag.id===id){
    const {grid,x}=S.drag;
    if(grid){
-    const shift=Math.round((x-e.clientX)/grid.dx);
-    S.flowZoom=flowWindow(grid,grid.count,grid.first+shift*grid.seconds)
+    const distance=clamp((x-e.clientX)/grid.dx,(grid.earliest-grid.first)/grid.seconds,(grid.latest-grid.first)/grid.seconds);
+    const shift=Math.floor(distance);
+    S.drag.offset=(shift-distance)*grid.dx;
+    S.flowZoom=flowWindow(grid,grid.count,grid.first+shift*grid.seconds);
+    scheduleFootHistory()
    }else{
     const max=Math.max(0,S.rows.length-S.visibleCount);
     S.pan=clamp(S.drag.pan+Math.round((e.clientX-x)/S.dx),0,max);
@@ -304,20 +316,30 @@ for(const [id,name,tip] of [['price','mouse','tip'],['delta','submouse','subtip'
 for(const id of ['price','delta']){
  const el=$(id);
  let scroll=0,lastWheel=0;
- const linked=()=>S.page!=='flow'&&(id==='price'||S.patterns);
+ const linked=()=>S.page!=='flow'&&(id==='price'||S.patterns||S.lowerPA);
  el.onpointerdown=e=>{
   if(e.button!==0)return;
-  if(S.page==='flow'&&S.flowZoom){
+  if(S.page==='flow'){
    S.drag={id,x:e.clientX,grid:flowLayout(el.clientWidth)};
    el.setPointerCapture(e.pointerId);return
   }
   if(!linked()||!S.rows.length)return;
-  if(id==='price'&&S.draw){S.mark=S.valueAt(e.offsetY);S.draw=false;controls();draw();return}
+  if(id==='price'&&S.draw&&!S.volumeOnly){S.mark=S.valueAt(e.offsetY);S.draw=false;controls();draw();return}
   S.drag={id,x:e.clientX,pan:S.pan};el.setPointerCapture(e.pointerId)
  };
- el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>S.drag=null;
+ el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>{
+  const drag=S.drag;S.drag=null;
+  if(!drag?.grid)return;
+  const g=drag.grid;
+  if(drag.offset<-g.dx/2){
+   const first=flowLayout(el.clientWidth).first;
+   S.flowZoom=flowWindow(g,g.count,first+g.seconds)
+  }
+  scheduleFootHistory();
+  draw()
+ };
  el.ondblclick=e=>{
-  if(S.page==='flow')zoomFlow('toggle',e.offsetX)
+  if(S.page==='flow')zoomFlow('toggle')
  };
  el.onwheel=e=>{
   if(S.page==='flow'){
@@ -329,7 +351,7 @@ for(const id of ['price','delta']){
    lastWheel=e.timeStamp;scroll+=pixels;
    if(Math.abs(scroll)<38)return;
    const factor=Math.pow(1.45,-clamp(scroll,-120,120)/100);
-   scroll=0;zoomFlow(factor,e.offsetX);return
+   scroll=0;zoomFlow(factor);return
   }
   if(!linked())return;
   e.preventDefault();
@@ -339,7 +361,7 @@ for(const id of ['price','delta']){
 }
 $('price').oncontextmenu=e=>{e.preventDefault();S.mark=null;draw()};
 document.onkeydown=e=>{
- if($('modal').open||$('modelDialog').open)return;
+ if($('modal').open||$('modelDialog').open||document.body.classList.contains('desktop'))return;
  if(e.key==='Escape'){S.full=false;layout()}
  if(S.page==='replay'&&['ArrowRight','ArrowLeft'].includes(e.key)){stop();step(e.key==='ArrowRight'?1:-1);controls()}
 };
@@ -351,7 +373,7 @@ $('settings').onclick=()=>showAI('display');
 function displaySettings(){
  settingsShell('<form id="marketSettings"></form><div class="line"><label>MT5 · '+safe(S.gold.symbol||'XAUUSD')+'</label>'+safe(S.gold.msg||'等待连接')+'</div>'+
  '<p>历史文件沿用 MT5 原始时间。实时图按报价与接收时间差估算整刻钟偏移，目前为 '+(S.offset||0)/3600+' 小时，显示为北京时间。跨季历史可能受夏令时影响。</p><p>快照按本机接收时间记录，逐笔沿用经纪商报价时间，两者可能相差数秒。</p>'+
- '<p>盘口为本机 MT5 的分层报价，逐笔为 Bid / Ask 变动。深度约每秒采样，保留 7 天。默认黄金看盘使用 MT5。切换其他品种会在当前标签页打开多市场图表。</p><p>结构分析使用已收盘 K 线。主结构摆动点需要右侧四根确认，内部结构需要两根。可切换历史标记密度，悬停 K 线查看事件和区域状态。四周期强度取冻结因子经 tanh 后的数值，绝对值低于 0.05 记为中性。</p><p>滚轮缩放，拖动平移，右键清除水平线。</p>');
+ '<p>盘口为本机 MT5 的分层报价，逐笔为 Bid / Ask 变动。深度约每秒采样，保留 7 天。默认黄金看盘使用 MT5。切换其他品种会在当前标签页打开多市场图表。</p><p>结构分析使用已收盘 K 线。主结构摆动点需要右侧四根确认，内部结构需要两根。可切换历史标记密度，悬停 K 线查看事件和区域状态。</p><p>滚轮缩放，拖动平移，右键清除水平线。</p>');
  setupMarket();
 };
 $('alarm').onclick=()=>{
@@ -387,6 +409,7 @@ function checkAlert(){
  }
 }
 async function poll(){
+ if(pane&&frameElement.parentElement.hidden){setTimeout(poll,950);return}
  try{
   const tf=S.tf,r=await get('state?tf='+tf);
   S.online=true;S.now=r.now;
@@ -425,10 +448,10 @@ async function poll(){
 }
 
 let requestNo=0;
-async function refreshDepth(){
- const windowSize=S.page==='flow'&&!S.foot&&S.minutes===240?14400:3600;
+async function refreshDepth(force=false){
+ const windowSize=3600;
  const id=++requestNo,end=S.cursor?S.cursor-1:0;
- const after=windowSize>S.loadedWindow?0:Math.max(0,(S.last||0)-30);
+ const after=force||windowSize>S.loadedWindow?0:Math.max(0,(S.last||0)-30);
  try{
   const data=await get('micro?after='+after+'&end='+end+'&window='+windowSize);
   if(id!==requestNo)return;
@@ -440,25 +463,21 @@ async function refreshDepth(){
   if(S.page==='flow'&&S.openLatest&&S.online){
    S.openLatest=false;
    if(!S.cursor&&!onlineGold()&&S.latest&&S.latest<data.end-300){
-    seek(S.latest+1);return
+    seek(S.latest+1,true);return
    }
   }
   if(S.page!=='replay')render()
  }catch(e){if(S.page==='flow')notify('读取本地报价记录失败')}
 }
-function seek(t){
- S.flowZoom=null;S.openLatest=false;
+function seek(t,keepZoom=false){
+ S.flowZoom=keepZoom&&S.flowZoom?{...S.flowZoom,first:null}:null;S.openLatest=false;
  S.playDepth=false;
  S.cursor=t>=S.now-1?0:Math.max(0,Math.floor(t));
  S.tape=[];S.seconds=[];S.depth=[];S.bins=[];S.moves=[];S.last=0;S.footHistory=null;
  controls();render();refreshDepth()
 }
-async function refreshFactors(){
- try{S.factors=await get('factors')}catch{S.factors=null}
- if(S.page==='analysis')render();
- setTimeout(refreshFactors,15000)
-}
 async function monitor(){
+ if(pane&&frameElement.parentElement.hidden){setTimeout(monitor,1000);return}
  if(S.playDepth&&S.cursor&&S.page==='flow'&&S.last){
   if(S.cursor+1>=S.now-1)seek(0);
   else{
@@ -467,13 +486,28 @@ async function monitor(){
    await refreshDepth()
   }
  }else if(!S.cursor&&S.page!=='replay')await refreshDepth();
+ if(S.page==='flow'&&!S.drag)checkFootFill();
  setTimeout(monitor,1000)
 }
-new ResizeObserver(draw).observe($('chart'));
-setInterval(()=>$('clock').textContent=tm(Date.now()/1000),500);
-controls();loadHistory();poll();monitor();refreshFactors();
-if(location.hash==='#brief')switchPage('brief');
-if(location.hash==='#pa')switchPage('pa');
-
-if(location.hash==='#flow')switchPage('flow');
-if(location.hash==='#analysis')switchPage('analysis');
+const pane=window.frameElement?.classList.contains('chartFrame');
+const params=new URLSearchParams(location.search);
+const initialPage=Array.from($('nav').children).find(b=>b.dataset.v===location.hash.slice(1))?.dataset.v||'gold';
+if(!pane)setInterval(()=>$('clock').textContent=tm(Date.now()/1000),500);
+if(window===top&&innerWidth>810&&!params.has('single')){
+ startDesktop(initialPage)
+}else{
+ window.chartState=S;
+ if(pane){
+  document.body.classList.add('inWindow');
+  for(const el of [$('tools'),$('subhead')]){
+   el.addEventListener('wheel',e=>{
+    if(!e.deltaX&&el.scrollWidth>el.clientWidth){
+     el.scrollLeft+=e.deltaY;e.preventDefault()
+    }
+   },{passive:false})
+  }
+  if(Object.hasOwn(structureSeconds,params.get('tf')))S.tf=params.get('tf')
+ }
+ new ResizeObserver(draw).observe($('chart'));
+ switchPage(initialPage);poll();monitor()
+}

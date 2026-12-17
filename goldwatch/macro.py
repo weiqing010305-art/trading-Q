@@ -1,4 +1,4 @@
-"""Goldwatch V4: public context, separate from MT5 prices and factor inputs."""
+"""Goldwatch V4: public context, separate from MT5 prices."""
 import csv
 import io
 import json

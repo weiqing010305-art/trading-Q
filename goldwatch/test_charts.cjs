@@ -3,10 +3,19 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const S={page:'analysis',lowerPA:'er'};
-const {candleAxis,subView}=vm.runInNewContext(
- fs.readFileSync(path.join(__dirname,'static/charts.js'),'utf8')+'\n;({candleAxis,subView})',
- {S,structureSeconds:{M15:900,H1:3600,D1:86400}}
+const {candleAxis,subView,volumeSeries}=vm.runInNewContext(
+ fs.readFileSync(path.join(__dirname,'static/charts.js'),'utf8')+'\n;({candleAxis,subView,volumeSeries})',
+ {S,candleMetrics:vm.runInNewContext(fs.readFileSync(path.join(__dirname,'static/structure.js'),'utf8')+'\n;candleMetrics'),structureSeconds:{M15:900,H1:3600,D1:86400}}
 );
+test('成交量按可见窗口选择统一口径，缺失格不混入报价次数',()=>{
+ const ticks=[[1,0,0,0,0,123,0],[2,0,0,0,0,200]];
+ assert.match(volumeSeries(ticks,'auto').label,/Tick/);
+ assert.equal(volumeSeries(ticks,'real').missing,true);
+ const mixed=ticks.concat([[3,0,0,0,0,300,17]]);
+ assert.deepEqual(volumeSeries(mixed,'auto').values,[null,null,17]);
+ assert.deepEqual(volumeSeries(mixed,'tick').values,[123,200,300]);
+ assert.equal(volumeSeries(ticks,'auto','okx').label,'成交量')
+});
 const rows=Array.from({length:600},(_,i)=>[1700000000+i*86400]);
 const data=rows.map((_,i)=>({er:i/600,loc:i/1200,atr:i+1}));
 function render(axis,closed,metric){
@@ -37,9 +46,25 @@ test('主副图同一横坐标，按可见区间取值而非固定 80 根',()=>{
   }
  }
 });
-test('未收盘 K 线占位，指标终点停留在前一根',()=>{
+test('没有实时数据时不虚构缺失的指标点',()=>{
  const axis=candleAxis(1150,rows,0,127,56,'D1');
  const points=render(axis,rows.length-1,'er');
  assert.equal(points.length,126);
  assert.equal(points.at(-1)[0],axis.x(125))
+});
+
+test('ER20 标题随末根报价更新，悬停历史不改变标题和已确认序列',()=>{
+ const candles=Array.from({length:21},(_,i)=>[1700000000+i*60,100,125,95,100+i]);
+ const series=candles.slice(0,-1).map(()=>({er:.25,tr:30}));
+ S.rows=candles;S.lowerPA='er';S.structure={series};
+ const axis=candleAxis(1150,candles,0,21,0,'M15');
+ const labels=[];
+ const ctx={W:1150,H:200,line(){},box(){},text(t,x,y){if(x===12&&y===13)labels.push(t)}};
+ for(const hover of [null,0,3]){
+  if(hover===3)candles.at(-1)[4]=100;
+  subView(ctx,{...axis,forming:true,hover})
+ }
+ assert.deepEqual(labels,['趋势效率 ER20   1.000','趋势效率 ER20   1.000','趋势效率 ER20   0.000']);
+ assert.equal(series.length,20);
+ delete S.rows
 });

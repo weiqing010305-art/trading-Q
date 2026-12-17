@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import sqlite3
+import threading
 import time
 from contextlib import closing, contextmanager
 from datetime import datetime, timezone
@@ -81,7 +82,7 @@ def quote_moves(c, start, stop):
         prev = ms, bid
 
 
-def footprint_history(stop, period, count):
+def footprint_history(stop, period, count, depth=False):
     """Pack older complete candles by price. The client chooses the visual price step."""
     bars = []
     with db() as c:
@@ -97,7 +98,16 @@ def footprint_history(stop, period, count):
             row[direction+2] += 1  # down, flat, up
     for bar in bars:
         bar['rows'] = list(bar['rows'].values())
-    return bars
+    if not depth:
+        return bars
+    # Keep every second through M1. For longer candles retain the last
+    # recorded book in each of at most 60 time buckets per candle.
+    stride = max(1, period // 60)
+    with db() as c:
+        frames = c.execute('''SELECT ts,levels FROM depth WHERE ts IN
+            (SELECT max(ts) FROM depth WHERE ts>=? AND ts<? GROUP BY ts/?)
+            ORDER BY ts''', (stop-period*count, stop, stride))
+        return dict(bars=bars, depth=[[t, json.loads(levels)] for t, levels in frames])
 
 
 def micro(end, after, window=3600):
@@ -145,7 +155,75 @@ def terminal_path():
 
 def rates_rows(rates):
     return [[int(r['time']),float(r['open']),float(r['high']),float(r['low']),float(r['close']),
-             int(r['tick_volume'])] for r in rates]
+             int(r['tick_volume']),int(r['real_volume'])] for r in rates]
+
+
+class TickHistory:
+    """One worker per terminal connection. Recent hours first, visible hours first of all."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.todo = {}
+        self.done = {}
+        self.failed = {}
+        self.active = None
+        self.offset = None
+        self.started = False
+
+    def request(self, start, end, priority=True):
+        now = int(clock())
+        start, end = max(start, now-30*86400), min(end, now)
+        hours = range(start//3600, (end+3599)//3600) if start < end else ()
+        with self.lock:
+            for h in hours:
+                if h in self.done or h == self.active or self.failed.get(h, 0) > now:
+                    continue
+                if priority or h not in self.todo:
+                    self.todo.pop(h, None)
+                    self.todo[h] = True
+            return dict(ready=self.offset is not None,
+                        pending=sum(h in self.todo or h == self.active for h in hours),
+                        failed=sum(h in self.failed for h in hours),
+                        revision=sum(self.done.get(h, 0) for h in hours))
+
+    def connect(self, mt, symbol, offset):
+        self.offset = offset
+        if not self.started:
+            now = int(clock())
+            self.request(now-7*86400, now, False)
+            self.started = True
+            threading.Thread(target=self.run, args=(mt, symbol), daemon=True).start()
+
+    def run(self, mt, symbol):
+        while True:
+            with self.lock:
+                offset = self.offset
+                hour = self.todo.popitem()[0] if self.todo and offset is not None else None
+                self.active = hour
+            if hour is None:
+                time.sleep(.4)
+                continue
+            try:
+                start = hour*3600
+                end = min(start+3600, int(clock()))
+                stamp = lambda t: datetime.fromtimestamp(t+offset, timezone.utc)
+                batch = mt.copy_ticks_range(symbol, stamp(start), stamp(end), mt.COPY_TICKS_INFO)
+                if batch is None or offset != self.offset:
+                    raise RuntimeError('MT5 history unavailable')
+                # Use half-open hours, even when the terminal includes the last endpoint.
+                batch = batch[(batch['time_msc'] >= (start+offset)*1000) &
+                              (batch['time_msc'] < (end+offset)*1000)]
+                write_market(end, None, batch, offset)
+                with self.lock:
+                    self.done[hour] = len(batch)+1
+                    self.failed.pop(hour, None)
+            except Exception:
+                log.exception('MT5 tick history failed for hour %s', hour)
+                with self.lock:
+                    self.failed[hour] = int(clock())+60
+            finally:
+                with self.lock:
+                    self.active = None
+            time.sleep(.08)
 
 
 class Gold:
@@ -153,6 +231,7 @@ class Gold:
         self.book = []
         self.book_at = 0
         self.record_error = False
+        self.history = TickHistory()
         self.ticks = None
         self.bars = {}
         self.message = '等待 MT5'
@@ -205,6 +284,7 @@ class Gold:
                         sampled = now
                         offset = round((tick.time-self.ticks['received'])/900)*900
                         if abs(tick.time-self.ticks['received']-offset) < 45 and abs(offset) <= 50400:
+                            self.history.connect(mt, self.symbol, offset)
                             begin = max(tick.time-3600, cursor-2) if cursor else tick.time-3600
                             batch = mt.copy_ticks_from(self.symbol, datetime.fromtimestamp(begin, timezone.utc),
                                                        100000, mt.COPY_TICKS_INFO)
@@ -212,6 +292,9 @@ class Gold:
                                 cleanup = now-cleaned > 3600
                                 write_market(now, self.book, batch, offset, cleanup)
                                 if cleanup:
+                                    with self.history.lock:
+                                        self.history.done = {h:n for h,n in self.history.done.items()
+                                                             if h*3600 >= now-7*86400}
                                     cleaned = now
                                 if batch is not None and len(batch):
                                     cursor = int(batch[-1]['time'])
@@ -222,6 +305,7 @@ class Gold:
                     self.message = 'MT5 已连接'
                     time.sleep(.45)
             except Exception as e:
+                self.history.offset = None
                 self.message = str(e)
                 self.ticks = None
                 self.bars = {}

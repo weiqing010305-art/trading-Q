@@ -1,8 +1,11 @@
 const S={page:'markets',tf:'M15',rows:[],gold:{},patterns:true,smc:true,ema:true,channel:false,light:true,
  fvg:true,ob:true,historyMode:'dim',lowerPA:'er',pan:0,count:0,layers:{confirm:true,pools:true,fib:false}};
+window.chartState=S;
+if(window.frameElement?.classList.contains('chartFrame'))document.body.classList.add('marketWindow');
 const usingPA=()=>false,smcMenu=$('smcMenu');
 const query=new URLSearchParams(location.search);
 const selected={source:query.get('source'),symbol:query.get('symbol'),exchange:query.get('exchange')||''};
+S.marketSource=selected.source;
 if(Object.hasOwn(structureSeconds,query.get('tf')))S.tf=query.get('tf');
 $('settings').onclick=()=>{setupMarket(selected);$('feedDialog').showModal()};
 $('closeFeed').onclick=()=>$('feedDialog').close();
@@ -20,6 +23,7 @@ function controls(){
   if(tf==='H4'&&noH4)continue;
   addButton(tools,tf,tf===S.tf,()=>{S.tf=tf;load()})
  }
+ tools.append(panelControl());setupLayout();
  for(const [key,label] of Object.entries({smc:'结构',internal:'内部结构',pools:'等高低',fib:'回撤',ob:'OB',fvg:'FVG',ema:'EMA 20',channel:'通道',light:'白底'})){
   const obj=key in S.layers?S.layers:S;
   addButton(tools,label,!!obj[key],()=>{obj[key]=!obj[key];controls();draw()})
@@ -49,7 +53,6 @@ async function load(refresh=false){
   if(Object.keys(args).some(k=>data[k]!==args[k]))throw Error('品种校验失败');
   if(refresh&&(S.pan||drag)){ $('state').textContent='查看历史中';return }
   S.rows=data.rows;
-  S.volumeName=['mt5','tv'].includes(args.source)?'源报价量':'成交量';
   const last=S.rows.at(-1),a=data.summary;
   S.precision=last[4]<0.1?8:last[4]<10?5:last[4]<1000?3:2;
   $('priceNow').textContent=px(last[4]);

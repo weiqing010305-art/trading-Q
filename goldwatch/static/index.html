@@ -3,11 +3,13 @@
 <head>
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>金衡 · 黄金看盘</title>
- <link rel="stylesheet" href="style.css?v=20261215-4">
+ <link rel="stylesheet" href="style.css?v=core2">
  <link rel="stylesheet" href="brief.css?v=20261215-4">
  <link rel="stylesheet" href="pa.css?v=20261215-4">
  <link rel="stylesheet" href="ai.css?v=20261215-4">
+ <link rel="stylesheet" href="windows.css?v=panel1">
  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f5ca70' d='M0 28l5-11h6L6 28zm9 0l8-18h6l-8 18zm9 0L29 3h3l-8 25z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="panels.css?v=1">
 </head>
 <body>
 <header>
@@ -53,19 +55,38 @@
 <dialog id="modal"></dialog>
 <div id="smcMenu" popover aria-label="结构图层">
  <strong>结构图层 <small id="smcLayerState">等待图表</small></strong>
- <label><input type="checkbox" value="confirm">摆动点标在确认棒<small>关闭后标在极值棒</small></label>
+ <div class="layerGrid">
+ <section><h4>市场结构</h4>
+ <label><input type="checkbox" value="swings">摆动高低点<small>HH · HL · LH · LL</small></label>
+ <label><input type="checkbox" value="breaks">结构突破<small>BOS · CHoCH</small></label>
+ <label><input type="checkbox" value="sweeps">扫取与回踩<small>扫取 · 回踩</small></label></section>
+ <section><h4>供需区域</h4>
+ <label><input type="checkbox" value="fvg">公允价值缺口<small>FVG</small></label>
+ <label><input type="checkbox" value="ifvg">反向缺口 IFVG<small>IFVG</small></label>
+ <label><input type="checkbox" value="ob">订单块<small>OB</small></label>
+ <label><input type="checkbox" value="breaker">破坏块 BB<small>BB</small></label></section>
+ <section><h4>流动性</h4>
  <label><input type="checkbox" value="pools">等高 / 等低<small>EQH · EQL</small></label>
+ <label><input type="checkbox" value="liquidity">BSL / SSL<small>买卖方流动性</small></label>
  <label><input type="checkbox" value="previous">前日 / 前周高低<small>MT5 日线</small></label>
+ </section>
+ <section><h4>价格区间</h4>
+ <label><input type="checkbox" value="premium">溢价 / 折价<small>Premium / Discount</small></label>
  <label><input type="checkbox" value="fib">波段回撤<small>斐波那契分区</small></label>
  <label><input type="checkbox" value="sessions">交易时段<small>伦敦 · 纽约</small></label>
+ </section></div>
  <p>图表时间按伦敦 16–01、纽约 21–06 固定划分，不切换夏令时。H1 及以下悬停查看时段高低。</p>
 </div>
 <dialog id="modelDialog" aria-labelledby="modelTitle"></dialog>
 <script defer src="ai.js"></script>
-<script src="charts.js?v=20261216-6"></script>
-<script src="flow.js?v=flow-periods1"></script>
-<script src="structure.js?v=20261216-5"></script>
-<script src="structure_layers.js?v=20261216-4"></script>
-<script src="brief.js"></script><script src="pa.js"></script>
-<script src="market_settings.js?v=1"></script><script src="dashboard.js?v=flow-periods1"></script>
+<script src="panels.js?v=pan3"></script>
+<script src="charts.js?v=latest6"></script>
+<script src="flow.js?v=latest6"></script>
+<script src="structure.js?v=latest6"></script>
+<script src="ict.js?v=layers2"></script>
+<script src="structure_layers.js?v=layers2"></script>
+<script src="brief.js?v=core2"></script><script src="pa.js"></script>
+<script src="market_settings.js?v=desk1"></script>
+<script src="windows.js?v=pan3"></script>
+<script src="dashboard.js?v=right5"></script>
 </body></html>

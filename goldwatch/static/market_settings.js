@@ -38,6 +38,8 @@ for(const name of ['BINANCE','OKX','BYBIT','CME_MINI','CME','COMEX','NYMEX','CBO
   if(args.source==='mt5'&&args.symbol==='XAUUSD'){
    if(S.page==='markets')location.assign('/?v=feed1');
    else form.closest('dialog').close();
+  }else if(window.openMarketWindow){
+   form.closest('dialog').close();window.openMarketWindow(args)
   }else location.assign('/markets.html?'+new URLSearchParams(args))
  }
 }

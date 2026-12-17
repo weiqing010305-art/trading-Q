@@ -81,12 +81,14 @@ def snapshot(source, symbol, tf, exchange, gold):
 def market_data(source,symbol,tf,exchange,gold):
     raw=snapshot(source,symbol,tf,exchange,gold)
     clean={}
-    for t,o,h,l,c,v in raw:
+    for t,o,h,l,c,v,*extra in raw:
         if None in (o,h,l,c) or t>time.time():
             continue
         o,h,l,c,v=map(float,(o,h,l,c,v or 0))
         if all(map(math.isfinite,(o,h,l,c))) and 0<l<=min(o,c)<=max(o,c)<=h:
             clean[t]=[t,o,h,l,c,v if math.isfinite(v) else 0]
+            if source == 'mt5' and extra:
+                clean[t].append(extra[0])
     rows=[clean[t] for t in sorted(clean)]
     if not rows:
         raise ValueError('没有可用行情，请核对代码和数据权限')

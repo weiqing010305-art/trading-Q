@@ -41,7 +41,10 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=['127.0.0.1', 'localhost
 @lru_cache(maxsize=len(TFS))
 def history(tf):
     path = ROOT.parent / 'data' / 'mt5' / 'gold_20y' / f'XAUUSD_{tf}.parquet'
-    return pq.read_table(path,columns=['time','open','high','low','close','tick_volume'])
+    columns = ['time','open','high','low','close','tick_volume']
+    if 'real_volume' in pq.read_schema(path).names:
+        columns.append('real_volume')
+    return pq.read_table(path, columns=columns)
 
 
 @app.get('/api/bars')
@@ -109,20 +112,21 @@ def quotes(after:int=0, end:int=0, window:int=3600):
                  14400 if window == 14400 else 3600)
 
 
+@app.get('/api/tick-history')
+def tick_history(start: int, end: int):
+    if start <= 0 or end <= start or end-start > 200*3600:
+        raise HTTPException(400, 'Invalid history range')
+    return mt.history.request(start, end)
+
+
 @app.get('/api/footprint')
-def footprint(stop: int, period: int, count: int):
-    if period not in (60, 180, 300, 900, 1800, 3600) or not 1 <= count <= 200:
+def footprint(stop: int, period: int, count: int, depth: bool = False):
+    if period not in (1, 3, 5, 10, 30, 60, 180, 300, 900, 1800, 3600) or not 1 <= count <= 200:
         raise HTTPException(400, 'Invalid footprint range')
     stop = min(stop, int(time.time())) // period * period
     if stop <= 0:
         raise HTTPException(400, 'Invalid footprint time')
-    return footprint_history(stop, period, count)
-
-
-@app.get('/api/factors')
-def factors():
-    import signals
-    return signals.calculate(mt.bars.copy())
+    return footprint_history(stop, period, count, depth)
 
 
 @app.get('/api/health')

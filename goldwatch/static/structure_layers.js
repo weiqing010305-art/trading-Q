@@ -38,7 +38,7 @@ function dailyContext(rows){
    .then(r=>{entry.rows=live?r.gold.rows.slice(0,-1):r.rows})
    .catch(()=>{entry.rows=[]})
    .finally(()=>{
-    if(S.patterns&&S.layers.previous)draw()
+    if(S.patterns&&(S.layers.previous||S.layers.liquidity))draw()
    })
  }
  const daily=dailyCache.get(key).rows;
@@ -92,6 +92,7 @@ function paintLevels(ctx,m,rows,x,y,top,bot,right,start,hover,zones,tips){
   line(Math.max(0,x(index)),yy,right-60,yy,col+'aa',1.2,pattern);
   zones.push({target:yy,col,label:name,small:true});
  };
+ const taken=S.ict?paintIctLevels(S.ict,label,rows,y,hover,tips):new Set();
  const poolColor=light?'#6c47ae':'#bf9fff';
  if(S.layers.pools){
   for(const p of m.pools){
@@ -99,7 +100,7 @@ function paintLevels(ctx,m,rows,x,y,top,bot,right,start,hover,zones,tips){
    if(end<start)continue;
    const yy=y(p.price);
    if(p.ended===null){
-    label(p.index,p.price,poolColor,p.name,[3,3])
+    if(!taken.has(p.name+'@'+p.price))label(p.index,p.price,poolColor,p.name,[3,3])
    }else if(S.historyMode!=='recent'||end>=rows.length-60){
     line(x(p.index),yy,x(end),yy,poolColor+'a0',1,[3,3]);
     line(x(end)-3,yy-3,x(end)+3,yy+3,poolColor,1.5);
@@ -111,11 +112,11 @@ function paintLevels(ctx,m,rows,x,y,top,bot,right,start,hover,zones,tips){
    }
   }
  }
- const r=m.retracement;
+ const r=S.layers.premium?S.ict.range:m.retracement;
  if(S.layers.fib&&r){
   const color=light?'#146f83':'#6bc6db';
   if(r.ended===null){
-   label(r.index,r.mid,color,'50%',[6,4]);
+   if(!S.layers.premium)label(r.index,r.mid,color,'50%',[6,4]);
    label(r.index,r.fib,color,'61.8%',[6,4])
   }else if(r.ended>r.index&&r.ended>=start){
    for(const price of [r.mid,r.fib])line(x(r.index),y(price),x(r.ended),y(price),color+'80',1,[6,4])
@@ -125,7 +126,8 @@ function paintLevels(ctx,m,rows,x,y,top,bot,right,start,hover,zones,tips){
    tips.push('收盘回撤 '+fmt(100*Math.max(0,depth),1)+'%')
   }else if(hover===r.ended&&hover>=r.index)tips.push('回撤触及起点 · 波段已失效')
  }
- for(const p of S.priorLevels||[]){
+ if(S.layers.previous)for(const p of S.priorLevels||[]){
+  if(taken.has(p.name+'@'+p.price))continue;
   const color=light?'#966015':'#f1bd6b';
   label(p.index,p.price,color,p.name+(p.broken?' ×':''),p.broken?[2,5]:[8,3])
  }
@@ -133,14 +135,21 @@ function paintLevels(ctx,m,rows,x,y,top,bot,right,start,hover,zones,tips){
 }
 function showLayerState(m,start,count,y,top,bot){
  const visible=price=>y(price)>=top&&y(price)<=bot;
- const totals=prices=>{
-  const shown=prices.filter(visible).length;
+ const totals=(prices,inView=visible)=>{
+  const shown=prices.filter(inView).length;
   return shown===prices.length?shown+' 条可见':shown+' 条可见 · '+(prices.length-shown)+' 条图外'
  };
  const pools=m.pools.filter(p=>p.ended===null);
- const r=m.retracement;
+ const r=S.layers.premium?S.ict.range:m.retracement;
+ const {range,groups,selected}=S.ict;
+ const flips=name=>totals(selected.filter(z=>z.name===name),z=>y(z.top)<=bot&&y(z.bottom)>=top);
  const statuses={
-  confirm:!S.smc?'结构已关闭':S.layers.confirm?'右侧 '+(S.internal?2:4)+' 根后确认':'回标极值棒',
+  premium:!S.layers.premium?'Premium / Discount':range?'EQ '+px(range.mid):'等待完整区间',
+  ifvg:S.layers.ifvg?flips('IFVG'):'IFVG',
+  breaker:S.layers.breaker?flips('BB'):'BB',
+  liquidity:S.layers.liquidity?totals(groups.map(g=>g.price)):'BSL / SSL',
+  swings:'HH · HL · LH · LL',breaks:'BOS · CHoCH',sweeps:'扫取 · 回踩',
+  fvg:'FVG',ob:'OB',
   pools:!S.layers.pools?'EQH · EQL':pools.length?totals(pools.map(p=>p.price)):'暂无未扫价位',
   previous:!S.layers.previous?'MT5 日线':!S.priorLevels?'读取日线中':S.priorLevels.length?totals(S.priorLevels.map(l=>l.price)):'日线不足',
   fib:!S.layers.fib?'斐波那契分区':!r?'等待摆动点':r.ended!==null?'波段已失效':r.endIndex<start?'波段在图外':'6 个回撤区间',
@@ -153,14 +162,25 @@ function showLayerState(m,start,count,y,top,bot){
 function layerSummary(m){
  const rows=[];
  const item=(name,desc,value)=>rows.push('<div class="event"><b>'+name+'</b><small>'+desc+'</small><span>'+value+'</span></div>');
+ const {range,groups}=S.ict;
+ if(S.layers.premium){
+  if(range){
+   const close=S.rows[S.eventOffset+m.series.length-1][4];
+   const loc=(close-Math.min(range.begin,range.end))/Math.abs(range.end-range.begin);
+   item(loc<0||loc>1?'区间外':loc===.5?'均衡':loc>.5?'溢价区':'折价区','EQ '+px(range.mid),fmt(loc*100,1)+'%')
+  }else item('溢价 / 折价','等待强弱端点确认','—')
+ }
+ if(S.layers.liquidity)for(const g of groups){
+  item(g.name,[...new Set(g.sources.map(p=>p.name))].join(' · '),px(g.price))
+ }
  if(S.layers.pools){
-  const open=m.pools.filter(p=>p.ended===null);
+  const open=m.pools.filter(p=>p.ended===null&&!(S.layers.liquidity&&groups.some(g=>g.sources.some(s=>s.name===p.name&&s.price===p.price))));
   for(const p of open.slice(-4).reverse())item(p.name,p.high?'等高 · 未扫':'等低 · 未扫',px(p.price));
   const last=m.pools.filter(p=>p.ended!==null).sort((a,b)=>b.ended-a.ended)[0];
   if(last)item(last.name,(last.reclaimed?'扫后收回 ':'越界 ')+dt(S.rows[S.eventOffset+last.ended][0]).slice(5,16),px(last.price))
  }
  if(S.layers.fib){
-  const r=m.retracement;
+  const r=S.layers.premium?range:m.retracement;
   if(r&&r.ended!==null)item('波段已失效','触及起点',px(r.begin));
   else if(r){
    item(r.up?'上行回撤':'下行回撤',px(r.begin)+' → '+px(r.end),fmt(100*r.current,1)+'%');

@@ -1,0 +1,65 @@
+#tools .panelChoice{display:inline-flex;gap:5px;align-items:center;color:var(--weak);font-size:12px}
+#panelChoice{height:28px;padding:0 4px;border:1px solid var(--line);background:var(--panel);color:var(--gold)}
+body.noPanel #sub,body.noPanelHead #subhead{display:none}
+body.noPanelHead:not(.full) #work{grid-template-rows:42px minmax(0,1fr) 24%}
+body.noPanel.noPanelHead:not(.full) #work{grid-template-rows:42px minmax(0,1fr)}
+body.noPanel.keepPlayback:not(.full) #work{grid-template-rows:42px minmax(0,1fr) 40px}
+/* Keep the dashboard palette and scope all layout changes to the desktop. */
+body.desktop{display:grid;height:100dvh;min-height:0;overflow:hidden;grid-template-rows:50px minmax(0,1fr) 34px 28px;grid-template-columns:minmax(0,1fr)}
+.desktop>main,.desktop [hidden],.inWindow>header,.inWindow>footer{display:none}
+.desktop>header,.desktop>footer{min-width:0;white-space:nowrap;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+.desktop>header{height:auto;gap:9px}
+.desktop>footer{min-height:0;padding:0 12px}
+.desktop #nav{gap:4px;margin:0;overflow-x:auto;scrollbar-width:thin}
+.desktop #nav button{flex:none;font-size:14px;padding:0 9px}
+#windowTools{display:flex;align-items:center;border-left:1px solid var(--line);padding-left:7px;font-size:13px}
+#windowTools button{padding:6px 8px;color:var(--gold)}
+#stage{position:relative;overflow:hidden;min-height:0}
+#emptyWindow{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid var(--line)}
+.chartWindow{position:absolute;display:grid;grid-template-rows:30px minmax(0,1fr);border:1px solid var(--line);background:var(--bg)}
+.chartWindow.focused{border-color:#604c2c}
+.windowBar{display:flex;align-items:center;cursor:move;touch-action:none;user-select:none;background:var(--panel);color:var(--weak);border-bottom:1px solid var(--line);padding-left:11px;font-size:13px;min-width:0}
+.windowBar span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.windowBar button{color:var(--weak);width:34px;height:100%;font:17px var(--text);border-radius:0}
+.windowBar button:hover{color:var(--gold)}
+.windowBar button[data-action=close]:hover{color:var(--down)}
+.focused .windowBar span{color:var(--gold)}
+.chartFrame{width:100%;height:100%;min-width:0;border:none}
+.grip{position:absolute;touch-action:none}
+.grip.n,.grip.s{left:6px;right:6px;height:5px;cursor:ns-resize}
+.grip.w,.grip.e{top:6px;bottom:6px;width:5px;cursor:ew-resize}
+.grip.ne,.grip.nw,.grip.se,.grip.sw{width:9px;height:9px;cursor:nwse-resize}
+.grip.ne,.grip.sw{cursor:nesw-resize}
+.grip.n,.grip.ne,.grip.nw{top:-2px}
+.grip.s,.grip.se,.grip.sw{bottom:-2px}
+.grip.e,.grip.ne,.grip.se{right:-2px}
+.grip.w,.grip.nw,.grip.sw{left:-2px}
+#windowTabs{display:flex;background:#0c121a;border-top:1px solid var(--line);overflow:auto;scrollbar-width:thin}
+#windowTabs button{flex:none;color:var(--weak);font-size:12px;border-radius:0;border-right:1px solid var(--line);padding:0 16px}
+#windowTabs .current{box-shadow:inset 0 2px var(--gold);color:var(--gold);background:#302719}
+#windowTabs .minimized{opacity:.62}
+body.marketWindow{display:grid;min-height:0;height:100dvh;grid-template-rows:40px minmax(0,1fr) 28px;grid-template-columns:minmax(0,1fr)}
+.marketWindow main{overflow:auto}
+.marketWindow #work{height:100%}
+.marketWindow header,.marketWindow footer{height:auto;min-height:0;flex-wrap:nowrap;overflow:auto;white-space:nowrap}
+body.inWindow{height:100dvh;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr);overflow:hidden}
+.inWindow #work{height:100%;min-height:0}
+.inWindow main{min-width:0;overflow:auto}
+.inWindow #tools,.inWindow #subhead{overflow-x:auto;scrollbar-width:thin}
+.inWindow #tools::-webkit-scrollbar,.inWindow #subhead::-webkit-scrollbar{height:4px}
+.inWindow #tools::-webkit-scrollbar-thumb,.inWindow #subhead::-webkit-scrollbar-thumb{background:var(--line)}
+.inWindow #subhead>*{flex-shrink:0}
+@media(max-width:950px){
+ .inWindow:is(.analysis,.withPA):not(.full) #work{height:max(340px,78dvh)}
+ .inWindow #insights,.inWindow #paPanel{overflow:visible}
+}
+@media(max-width:1160px){
+ .desktop .bj,.desktop #clock{display:none}
+ .desktop .brand{padding-right:10px;font-size:18px}
+ .desktop #nav button{font-size:13px;padding:0 6px}
+}
+@media(max-width:810px){
+ .desktop #badge,.desktop .brand{display:none}
+ .desktop>header{gap:2px}
+ .desktop #nav{flex:1}
+}

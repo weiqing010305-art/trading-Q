@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>金衡 · 多市场</title><link rel="stylesheet" href="style.css?v=markets1">
+<link rel="stylesheet" href="windows.css?v=panel1">
 <style>
 header{overflow:auto;white-space:nowrap}a{color:var(--weak);text-decoration:none}
 header select,header input{font-size:14px;padding:7px 10px}#symbol{width:132px}
@@ -8,7 +9,8 @@ header select,header input{font-size:14px;padding:7px 10px}#symbol{width:132px}
 #info{padding:16px;line-height:1.8}#priceNow{font:600 26px var(--num);margin:10px 0}
 #state{color:var(--gold)}#paResult{border-block:1px solid var(--line);padding:16px 0;margin:15px 0}
 #hint{width:90%;text-align:center}footer{overflow:auto}#price{touch-action:none}
-</style></head>
+</style><link rel="stylesheet" href="panels.css?v=1">
+</head>
 <body class="analysis">
 <header><strong class="gold">金衡 · 多市场</strong><button id="load" class="on">获取行情</button>
 <label><input type="checkbox" id="auto"> 30 秒刷新</label>
@@ -25,5 +27,6 @@ header select,header input{font-size:14px;padding:7px 10px}#symbol{width:132px}
 </div></section></main>
 <footer><span id="state"></span><span class="push"></span>PA_Agent · 单周期本地诊断</footer>
 <div id="smcMenu" hidden></div>
-<script src="charts.js?v=20261216-6"></script><script src="structure.js?v=20261216-5"></script>
-<script src="structure_layers.js?v=markets1"></script><script src="market_settings.js?v=1"></script><script src="markets.js?v=feed1"></script></body></html>
+<script src="panels.js?v=1"></script>
+<script src="charts.js?v=latest6"></script><script src="structure.js?v=latest6"></script>
+<script src="structure_layers.js?v=markets1"></script><script src="market_settings.js?v=1"></script><script src="markets.js?v=parts1"></script></body></html>

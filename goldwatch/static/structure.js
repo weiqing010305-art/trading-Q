@@ -57,12 +57,21 @@ function activeZones(zones,bars,limit,history=[]){
  }
  return result.reverse()
 }
+function candleMetrics(bars,i,series){
+  const [,,h,l,c]=bars[i],before=bars[i-1];
+  const tr=before?Math.max(h-l,Math.abs(h-before[4]),Math.abs(l-before[4])):h-l;
+  const w=bars.slice(Math.max(0,i-20),i+1),travel=w.slice(1).reduce((s,r,k)=>s+Math.abs(r[4]-w[k][4]),0);
+  const roof=Math.max(...w.map(r=>r[2])),floor=Math.min(...w.map(r=>r[3]));
+  return {tr,er:travel?Math.abs(c-w[0][4])/travel:0,
+   atr:(series.slice(-13).reduce((s,e)=>s+e.tr,0)+tr)/Math.min(14,i+1),
+   loc:roof===floor?0.5:(c-floor)/(roof-floor)}
+}
 function inspectStructure(bars,internal=false) {
  const events=[],gaps=[],blocks=[],pivots=[],series=[];
  const n=bars.length,rule=internal?SMC_RULES.internal:SMC_RULES.major;
  let peak=null,trough=null,bias=0,retest=null,pending=null;
  for(let i=0;i<n;i++){
-  const [t,o,h,l,c]=bars[i],before=bars[i-1];
+  const [t,o,h,l,c]=bars[i];
   const priorATR=series.at(-1)?.atr||0;
   const add=(name,up,price,from)=>events.push({index:i,t,name,up,price,from});
   if(i>=2*rule.radius){
@@ -110,12 +119,7 @@ function inspectStructure(bars,internal=false) {
    }
    anchor.beyond=beyond
   }
-  const tr=before?Math.max(h-l,Math.abs(h-before[4]),Math.abs(l-before[4])):h-l;
-  const w=bars.slice(Math.max(0,i-20),i+1),travel=w.slice(1).reduce((s,r,k)=>s+Math.abs(r[4]-w[k][4]),0);
-  const roof=Math.max(...w.map(r=>r[2])),floor=Math.min(...w.map(r=>r[3]));
-  series.push({tr,er:travel?Math.abs(c-w[0][4])/travel:0,
-   atr:(series.slice(-13).reduce((s,e)=>s+e.tr,0)+tr)/Math.min(14,i+1),
-   loc:roof===floor?0.5:(c-floor)/(roof-floor)})
+  series.push(candleMetrics(bars,i,series))
  }
  const history=[];
  const structure={events,pivots,series,bias,history,gaps:activeZones(gaps,bars,3,history),blocks:activeZones(blocks,bars,2,history),
@@ -227,20 +231,39 @@ function drawFibBands(ctx,r,x,y,start,hover,tips){
  }
  return levels.slice(1,-1)
 }
+function displayedZones(m){
+ const zones=[...(S.fvg?m.gaps:[]),...(S.ob?m.blocks:[])];
+ if(S.ict)zones.push(...S.ict.selected.filter(ictEnabled));
+ return zones
+}
 function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
  const {line,box,c}=ctx;
- const zoneColor=z=>ctx.light?(z.up?'#26c345':'#ff303a'):z.name==='OB'?GOLD:z.up?UP:DN;
+ const zoneColor=z=>z.name==='IFVG'?(z.up?'#198ed4':'#ae59ca'):z.name==='BB'?(z.up?'#008d82':'#de7721'):
+  ctx.light?(z.up?'#26c345':'#ff303a'):z.name==='OB'?GOLD:z.up?UP:DN;
  const known=data.length;
  if(!S.patterns||!known)return;
  const m=chartStructure(data,S.internal),detail=S.historyMode==='detail';
- const {events,pivots,active,past}=structureLayers(m,S.historyMode,S.smc,S.fvg,S.ob);
+ const layers=structureLayers(m,S.historyMode,S.smc,S.fvg,S.ob);
+ const events=layers.events.filter(e=>(e.name==='BOS'||e.name==='CHoCH')?S.layers.breaks!==false:S.layers.sweeps!==false);
+ const pivots=S.layers.swings===false?[]:layers.pivots,past=layers.past;
  S.structure=m;S.analysisTime=data.at(-1)[0];
  const tips=[],pivotIndex=v=>S.layers.confirm?v.confirmed:v.index;
- S.priorLevels=S.layers.previous?dailyContext(data):null;
- S.sessions=S.layers.sessions?(m.sessions??=sessionRanges(data,structureSeconds[S.tf])):[];
+ S.priorLevels=S.layers.previous||S.layers.liquidity?dailyContext(data):null;
+ S.ict=S.page==='markets'?null:ictView(data,m,S.internal,structureSeconds[S.tf],S.priorLevels);
+ if(S.ict){
+  // 每类保留两个标签，优先显示当前视窗有交集的区域。
+  S.ict.selected=['IFVG','BB'].flatMap(name=>{
+   const overlaps=z=>Number(y(z.top)<=bot&&y(z.bottom)>=top);
+   return S.ict.extra.filter(z=>z.name===name).sort((a,b)=>overlaps(a)-overlaps(b)).slice(-2)
+  })
+ }
+ const active=displayedZones(m);
+ S.sessions=S.layers.sessions?S.ict.sessions:[];
+ const r=S.layers.premium?S.ict.range:m.retracement;
  c.save();c.beginPath();c.rect(0,top,right,bot-top);c.clip();
  drawSessions(ctx,S.sessions,x,top,bot,start,hover,tips);
- const fibLabels=S.layers.fib?drawFibBands(ctx,m.retracement,x,y,start,hover,tips):[];
+ if(S.layers.premium)drawPremium(ctx,r,x,y,right,hover,tips);
+ const fibLabels=S.layers.fib?drawFibBands(ctx,r,x,y,start,hover,tips):[];
  if(m.state&&S.channel)for(const [p,q] of m.channel)line(x(known-40),y(p),x(known-1),y(q),'#96bfea',1.2,[6,4]);
  const zones=[];
  let hoveredZone=null;
@@ -273,7 +296,7 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
    line(touch,boundary,right,boundary,col+'bd',1,[2,4])
   }
   for(const edge of [yy,yy+h])line(xx,edge,right,edge,col+(ctx.light?'55':'d0'),1.3,z.name==='OB'?[]:[6,4]);
-  zones.push({target:clamp(yy+h/2,top,bot),col:ctx.light?(z.up?'#148244':'#c72f42'):col,label:z.name+(z.up?' ↑':' ↓')})
+  zones.push({target:clamp(yy+h/2,top,bot),col:ctx.light&&z.source==null?(z.up?'#148244':'#c72f42'):col,label:z.name+(z.up?' ↑':' ↓')})
  }
  paintLevels(ctx,m,data,x,y,top,bot,right,start,hover,zones,tips);
  for(const e of events){
@@ -302,18 +325,17 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
   };
   // 区域按价格排序后双向挤开，窄区间也能标出真实中心。
   zones.sort((a,b)=>a.target-b.target);
-  const step=Math.min(27,(bot-top-24)/Math.max(1,zones.length-1));
+  const step=Math.max(2,Math.min(27,(bot-top-24)/Math.max(1,zones.length-1)));
   let edge=top+12;
   for(const z of zones){z.pos=Math.max(edge,z.target);edge=z.pos+step}
   edge=bot-12;
   for(const z of zones.reverse()){
    z.pos=Math.min(edge,z.pos);edge=z.pos-step;
    line(right-70,z.target,right-59,z.pos,z.col,1.8);
-   badge(z.label,right-31,z.pos,56,z.small?19:22,z.col,false,z.small?12:14)
+   badge(z.label,right-31,z.pos,56,Math.min(z.small?19:22,step-1),z.col,false,Math.min(z.small?12:14,Math.max(9,step-4)))
   }
   const limit=right-(zones.length?72:2);
   const candles=visible.map((b,i)=>({x:x(known+extra-visible.length+i),top:y(b[2]),bottom:y(b[3])}));
-  const r=m.retracement;
   // 仅在波段确认后标回实际极值，回撤线仍从确认棒开始。
   if(S.layers.fib&&r&&r.ended===null&&r.endIndex>=start){
    const col=ctx.light?'#245bc7':'#79baff';
@@ -353,6 +375,10 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
     tips.push(z.name+(z.up?' ↑  ':' ↓  ')+px(z.bottom)+'–'+px(z.top));
     if(z.index!==hover)tips.push(time(z.index)+' 确认');
     tips.push(status);
+    if(z.source!=null){
+     tips.push((z.name==='BB'?'原 OB ':'原 FVG ')+time(z.source)+' · 击穿 '+time(z.broken));
+     if(z.change!=null)tips.push('扫取 '+time(z.sweep)+' · CHoCH '+time(z.change))
+    }
     if(z.anchor!=null){
      tips.push('反向棒 '+time(z.anchor));
      const quotes=S.page==='markets'?'':blockQuotes(data,z.breakIndex);
@@ -463,14 +489,14 @@ function frameBiases(m){
  }).join('')+'</div>'
 }
 function zoneList(m){
- const zones=[...m.gaps,...m.blocks].sort((a,b)=>b.index-a.index);
+ const zones=displayedZones(m).sort((a,b)=>b.index-a.index);
  const time=i=>dt(S.rows[S.eventOffset+i][0]).slice(5,16);
  let html='<h3>有效区域 <small>按影线计算触及深度</small></h3>';
  if(!zones.length)return html+'<div class="empty">暂无有效区域</div>';
  for(const z of zones){
   const status=z.firstTouch===null?'未触及':(z.firstTouch===m.series.length-1?'首触 ':'已触及 ')+Math.floor(z.filled*100)+'%';
   const quotes=z.breakIndex==null?'':blockQuotes(S.rows,S.eventOffset+z.breakIndex);
-  const title='确认 '+time(z.index)+(z.anchor!=null?' · 反向棒 '+time(z.anchor):'')+(z.firstTouch!==null?' · 首触 '+time(z.firstTouch):'')+(quotes?' · '+quotes:'');
+  const title='确认 '+time(z.index)+(z.source!=null?' · 原区域 '+time(z.source)+' · 击穿 '+time(z.broken):'')+(z.anchor!=null?' · 反向棒 '+time(z.anchor):'')+(z.firstTouch!==null?' · 首触 '+time(z.firstTouch):'')+(quotes?' · '+quotes:'');
   html+='<div class="event" title="'+title+'"><b class="'+(z.up?'up':'down')+'">'+z.name+(z.up?'↑':'↓')+'</b><small>'+status+'</small><span>'+px(z.bottom)+'–'+px(z.top)+'</span></div>'
  }
  return html
@@ -478,23 +504,16 @@ function zoneList(m){
 function insights(){
  const m=S.structure,box=$('insights');
  if(!m?.state){box.innerHTML='<div class="empty">至少需要 40 根已收盘 K 线</div>';return}
- const f=!S.pan&&onlineGold()&&S.factors;
  const trend=m.state.includes('区间')||m.state==='极端震荡'?'':m.up?'上行 · ':'下行 · ';
  const metric=(name,v)=>'<div><small>'+name+'</small><b>'+v+'</b></div>';
  let html='<h3>价格行为 · '+S.tf+'<small>已收盘 · '+(S.internal?'内部结构':'主结构')+'</small></h3><div class="section"><strong class="gold">'+trend+m.state+'</strong>'+
  '<div class="facts">'+metric('效率 ER20',fmt(m.er,3))+metric('波幅 ATR14',px(m.atr))+metric('重叠率',fmt(m.overlap*100,1)+'%')+'</div>'+
- '<p>末根开盘 '+dt(S.analysisTime).slice(0,16)+' · 近 40 根回归通道</p>'+frameBiases(m)+'</div>'+layerSummary(m)+zoneList(m)+
- '<h3>AlphaMaster <small>四周期 · 最近收盘</small></h3>';
- if(f){
-  html+='<div class="section"><div class="factrow"><small>周期</small><small>因子值</small><small>负　　正</small><small>强度</small></div>';
-  for(const r of f.rows){
-   const v=r.strength||0;
-   html+='<div class="factrow" title="'+(r.stamp?'末根开盘 '+dt(r.stamp-(S.offset||0)).slice(0,16):'已收盘 '+r.count+' 根')+'"><span>'+r.tf+'</span><span>'+fmt(r.score,3)+'</span><div class="gauge"><div style="background:'+(v>0?UP:DN)+';margin-left:'+Math.min(50,50+50*v)+'%;width:'+50*Math.abs(v)+'%"></div></div><span class="'+(v>0?'up':v<0?'down':'muted')+'">'+fmt(r.strength,3)+'</span></div>'
-  }
-  html+='<p>四周期 '+(f.consensus===null?'预热中':f.consensus===1?'正向一致':f.consensus===-1?'负向一致':'方向未一致')+' · 不含 M1、M5 · 强度不代表概率</p></div>'
- }else html+='<div class="empty">'+(S.pan?'查看历史中 · 重置视图恢复实时因子':onlineGold()?'因子加载中或暂不可用':'未连接实时行情，暂停因子展示')+'</div>';
+ '<p>末根开盘 '+dt(S.analysisTime).slice(0,16)+' · 近 40 根回归通道</p>'+frameBiases(m)+'</div>'+layerSummary(m)+zoneList(m);
  html+='<h3>结构事件 <small>确认棒开盘时间</small></h3>';
- for(const e of m.events.slice(-7).reverse()){
+ const retests=S.ict.flips.filter(z=>ictEnabled(z)&&z.firstTouch!=null).map(z=>({
+  name:z.name+' 回测',index:z.firstTouch,up:z.up,price:z.up?z.top:z.bottom
+ }));
+ for(const e of [...m.events,...retests].sort((a,b)=>b.index-a.index).slice(0,7)){
   html+='<div class="event"><span class="muted">'+dt(S.rows[S.eventOffset+e.index][0]).slice(5,16)+'</span><b class="'+(e.up?'up':'down')+'">'+(e.up?'↑ ':'↓ ')+e.name+'</b><span>'+px(e.price)+'</span></div>'
  }
  html+='<div class="section"><small>BOS 结构突破 · CHoCH 方向改变</small><p>主结构左右各 4 根，内部结构各 2 根。收盘越界至少 0.1 ATR，需同向实体或连续两次越界。FVG 过滤小缺口和弱动能。OB 需强位移和同向 FVG，无法确认真实委托。</p></div>';

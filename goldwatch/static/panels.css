@@ -1,0 +1,34 @@
+main,#work{position:relative}
+body.splitSide:not(.full) main{display:grid;grid-template-columns:minmax(0,1fr) var(--sideWidth)}
+body.sideOff:not(.full) main,body.onlySide:not(.full) main{display:grid;grid-template-columns:minmax(0,1fr)}
+body.sideOff :is(#insights,#paPanel),body.brief .divider,.divider[hidden],.blockContent[hidden]{display:none!important}
+body:is(.splitSide,.sideOff,.onlySide) main #work{height:100%;min-height:0}
+body:is(.splitSide,.onlySide) main :is(#insights,#paPanel){overflow:auto;min-width:0}
+body.onlySide main{grid-template-rows:42px minmax(0,1fr)}
+body.onlySide main #work{overflow:hidden}
+body.onlySide.keepPlayback main{grid-template-rows:82px minmax(0,1fr)}
+body.mainOff #chart{visibility:hidden;overflow:visible}
+body.mainOff #price{height:350px;pointer-events:none}
+body.mainOff #chart{clip-path:inset(100%)}
+body.stackSide main{display:block;overflow:auto}
+#stackDivider{display:none}
+body.stackSide #stackDivider{display:grid}
+body.stackSide:not(.full) main #work{height:var(--stackHeight)!important}
+#partsMenu{position:fixed;inset:auto;margin:0;padding:6px;min-width:155px;background:var(--panel);color:inherit;border:1px solid var(--line);border-radius:5px;font:13px var(--text)}
+#partsMenu label,#partsMenu button{display:flex;align-items:center;gap:7px;padding:8px;width:100%;cursor:pointer}
+#partsMenu label:hover{background:#202b36}
+#partsMenu input{accent-color:var(--gold)}
+#partsMenu button{color:var(--gold);border-top:1px solid var(--line)}
+.divider{touch-action:none;user-select:none;z-index:5;position:relative;display:grid;place-items:center}
+.divider:after{content:"";background:#536070;border-radius:3px;width:36px;height:3px}
+.divider:hover:after,.divider:active:after{background:var(--gold)}
+.divider.horizontal{height:8px;cursor:ns-resize}
+#sideDivider{position:absolute;right:calc(var(--sideWidth) - 4px);width:8px;top:0;bottom:0;cursor:ew-resize}
+#sideDivider:after{width:3px;height:40px}
+#subDivider,#volumeDivider{position:absolute;left:0;right:0}
+.blockContent{overflow:auto;scrollbar-width:thin}
+.foldable{cursor:pointer;user-select:none;gap:6px}
+.foldable>:nth-child(2){margin-left:auto}
+#paPanel h3 button.foldButton,#insights h3 button.foldButton{padding:0;width:15px;color:var(--gold);font-size:14px}
+
+.volumeOnly #tools [data-c=pen],.mainOff #tools [data-c=pen]{display:none}
