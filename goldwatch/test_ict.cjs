@@ -69,7 +69,7 @@ test('同侧流动性合并保留来源与外沿，按优先级每侧最多三�
  assert.equal(groups[3].price,95.95)
 });
 test('时段结束才建立价位，扫取后移除，残缺时段不建立',()=>{
- const rows=Array.from({length:10},(_,i)=>[(8+i)*3600,100,i===9?104:103,98,101]);
+ const rows=Array.from({length:10},(_,i)=>[Date.UTC(2026,0,6)/1000+(8+i)*3600,100,i===9?104:103,98,101]);
  const calc=b=>liquiditySources(b,{pools:[],pivots:[]},sessionRanges(b,3600),false,3600);
  assert.equal(calc(rows.slice(0,8)).levels.length,0);
  assert.equal(calc(rows.slice(1)).levels.length,0);
@@ -92,7 +92,69 @@ test('追加行情不会更改过去的 IFVG 和 BB 确认时间，主内部结�
    const prefix=calc(bars.slice(0,n));
    const ids=z=>z.filter(a=>a.index<n).map(a=>[a.source,a.index,a.name,a.up]);
    assert.deepEqual(ids(full.flips),ids(prefix.flips));
+   const shapes=v=>v.unicorns.filter(z=>z.index<n).map(z=>[z.breaker,z.gap,z.index,z.top,z.bottom,z.up]);
+   assert.deepEqual(shapes(full),shapes(prefix));
    assert.ok(prefix.extra.every(z=>z.ended===null&&z.index>z.source))
   }
+ }
+});
+
+const {unicornZones,dailySnapshot,nyMidnightOpen,biasPanel}=vm.runInNewContext(
+ code+'\n;({unicornZones,dailySnapshot,nyMidnightOpen,biasPanel})',
+ {px:v=>v.toFixed(2),fmt:(v,n)=>v.toFixed(n)});
+test('独角兽要求同向且同一突破段，排除擦边、已触及缺口和已失效 BB',()=>{
+ const rows=Array.from({length:10},(_,i)=>[i,108,109,106,107]);
+ const bb={name:'BB',up:true,index:6,sweep:2,broken:5,top:105,bottom:100,ended:null};
+ const gap={name:'FVG',up:true,index:4,top:104,bottom:102,firstTouch:null};
+ const pick=(g,b=bb)=>unicornZones(rows,{gaps:[],history:g.map(p=>({...gap,...p}))},[b]);
+ assert.equal(pick([{up:false},{index:2},{index:7},{bottom:105,top:106},{firstTouch:6}]).length,0);
+ assert.equal(pick([{}],{...bb,ended:6}).length,0);
+ const [z]=pick([{}, {index:5,bottom:101,top:106}]);
+ assert.equal(z.index,6);
+ assert.equal(z.gap,5);
+ assert.equal(z.ratio,.8);
+ assert.equal(z.top,105);
+ assert.equal(z.bottom,101);
+ assert.equal(pick([{}, {index:6,bottom:100,top:106}],{...bb,index:5})[0].gap,4)
+});
+test('多空独角兽延迟一棒确认，首次触及与收盘失效分开，失效优先',()=>{
+ const bars=[[0,96,99,94,97],[1,97,98,95,96],[2,96,99,95,97],[3,97,107,96,106],
+  [4,106,109,103,105],[5,105,107,101,106],[6,106,108,98,99]];
+ for(const rows of [bars,mirror(bars)]){
+  const up=rows===bars;
+  const bb={name:'BB',up,index:3,sweep:1,broken:3,top:up?104:100,bottom:up?100:96};
+  const gap={name:'FVG',up,index:4,top:up?103:101,bottom:up?99:97,firstTouch:5};
+  const calc=n=>unicornZones(rows.slice(0,n),{history:n>4?[gap]:[],gaps:[]},[bb])[0];
+  assert.equal(calc(4),undefined);
+  assert.equal(calc(5).index,4);
+  assert.equal(calc(5).firstTouch,null);
+  assert.equal(calc(6).firstTouch,5);
+  assert.equal(calc(6).filled,2/3);
+  assert.equal(calc(7).ended,6);
+  const [fail]=unicornZones([...rows.slice(0,5),rows[6]],{gaps:[gap],history:[]},[bb]);
+  assert.equal(fail.ended,5);
+  assert.equal(fail.firstTouch,null)
+ }
+});
+test('日内偏向排除当天和未来日线，只按有效的前两日判断',()=>{
+ const d=86400,rows=[[d,100,103,96,100],[2*d,99,106,94,103],[3*d,106,999,0,999]];
+ const daily=dailySnapshot(rows,3*d);
+ assert.deepEqual(daily,dailySnapshot(rows.slice(0,2),3*d));
+ assert.equal(daily.sweep,'双侧越界');
+ assert.equal(daily.location,.75);
+ assert.equal(daily.bias,null);
+ assert.equal(dailySnapshot(rows,11*d),null);
+ const view={levels:[{name:'高',price:105,high:true},{name:'低',price:97,high:false}],unicorns:[]};
+ const panel=biasPanel(daily,[{name:'昨高',price:104,broken:true}],view,[3*d,99,103,97,100],98,'M15');
+ assert.match(panel.text,/上方未扫 高 105.00/);
+ assert.match(panel.text,/纽约零点 高于 98.00/);
+ assert.match(panel.text,/昨收位置 上半 75.0%/)
+});
+test('纽约午夜按当地夏冬令和经纪商时差定位，缺失时不跨日补值',()=>{
+ for(const stamp of ['2026-07-10T04:00Z','2026-01-08T05:00Z','2026-03-08T05:00Z','2026-11-01T04:00Z']){
+  const t=Date.parse(stamp)/1000,offset=7200;
+  const rows=[[t-86400+offset,98],[t+offset,99],[t+offset+900,100]];
+  assert.equal(nyMidnightOpen(rows,t+36000,offset),99);
+  assert.equal(nyMidnightOpen([rows[0],rows[2]],t+36000,offset),null)
  }
 });

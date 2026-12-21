@@ -32,6 +32,9 @@ def setup():
             ms INTEGER, seq INTEGER, bid REAL, ask REAL, PRIMARY KEY(ms,seq)
         ) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS depth (ts INTEGER PRIMARY KEY, levels TEXT);
+        CREATE TABLE IF NOT EXISTS clock_log (symbol TEXT, day INTEGER, skew INTEGER, PRIMARY KEY(symbol,day));
+        CREATE TABLE IF NOT EXISTS preferences (name TEXT PRIMARY KEY, value INTEGER);
+        CREATE TABLE IF NOT EXISTS broker_clock (symbol TEXT PRIMARY KEY, offset INTEGER);
         ''')
 
 
@@ -46,6 +49,16 @@ def order_book(rows):
     if all(result) and result[0][0][0] > result[1][0][0]:
         return result
     return []
+
+
+def depth_days(c):
+    row = c.execute("SELECT value FROM preferences WHERE name='depth_days'").fetchone()
+    return row[0] if row and row[0] in (7, 30, 90) else 7
+
+
+def quote_key(t):
+    # Cursor is exclusive. Within one millisecond, use sequence as a tie-break.
+    return divmod(round(t * 1_000_000), 1000)
 
 
 def write_market(ts, book, ticks, offset, cleanup=False):
@@ -63,9 +76,8 @@ def write_market(ts, book, ticks, offset, cleanup=False):
         if book:
             c.execute('INSERT OR REPLACE INTO depth VALUES (?,?)', (ts, json.dumps(book)))
         if cleanup:
-            cutoff = ts-7*86400
-            c.execute('DELETE FROM ticks WHERE ms<?', (cutoff*1000,))
-            c.execute('DELETE FROM depth WHERE ts<?', (cutoff,))
+            c.execute('DELETE FROM ticks WHERE ms<?', ((ts-30*86400)*1000,))
+            c.execute('DELETE FROM depth WHERE ts<?', (ts-depth_days(c)*86400,))
 
 
 def quote_moves(c, start, stop):
@@ -82,6 +94,19 @@ def quote_moves(c, start, stop):
         prev = ms, bid
 
 
+def cvd_prefix(stop):
+    """Net bid moves since Beijing midnight, excluding the first visible tick."""
+    start = (stop + 28800) // 86400 * 86400 - 28800
+    total = 0
+    first = None
+    with db() as c:
+        for stamp, _, direction in quote_moves(c, start, stop):
+            if first is None:
+                first = stamp
+            total += direction
+    return dict(total=total, first=first)
+
+
 def footprint_history(stop, period, count, depth=False):
     """Pack older complete candles by price. The client chooses the visual price step."""
     bars = []
@@ -91,6 +116,9 @@ def footprint_history(stop, period, count, depth=False):
             if not bars or bars[-1]['time'] != stamp:
                 bars.append(dict(time=stamp, open=bid, high=bid, low=bid, rows={}))
             bar = bars[-1]
+            bar['net'] = bar.get('net',0)+direction
+            bar['maxDelta'] = max(bar.get('maxDelta',0),bar['net'])
+            bar['minDelta'] = min(bar.get('minDelta',0),bar['net'])
             bar['high'] = max(bar['high'], bid)
             bar['low'] = min(bar['low'], bid)
             bar['close'] = bid
@@ -110,25 +138,61 @@ def footprint_history(stop, period, count, depth=False):
         return dict(bars=bars, depth=[[t, json.loads(levels)] for t, levels in frames])
 
 
-def micro(end, after, window=3600):
+def micro(end, after, window=3600, slim=False, cursor=None):
     start = max(end-window, min(after, end))
     with db() as c:
         depth = c.execute('SELECT ts,levels FROM depth WHERE ts>? AND ts<=? ORDER BY ts',
                           (start,end)).fetchall()
         # Only send complete buckets, plus an overlapping tail for late MT5 ticks.
-        seconds = c.execute("""SELECT ms/1000, count(*), avg(ask-bid), min(bid), max(bid)
+        seconds = [] if slim else c.execute("""SELECT ms/1000, count(*), avg(ask-bid), min(bid), max(bid)
                                FROM ticks WHERE ms>=? AND ms<? GROUP BY 1 ORDER BY 1""",
                             ((start+1)*1000, (end+1)*1000)).fetchall()
-        bins = c.execute("""SELECT ms/1000, round(bid,1), count(*) FROM ticks
+        bins = [] if slim else c.execute("""SELECT ms/1000, round(bid,1), count(*) FROM ticks
                             WHERE ms>=? AND ms<? GROUP BY 1,2 ORDER BY 1""",
                          ((start+1)*1000,(end+1)*1000)).fetchall()
         tape = c.execute('SELECT ms,bid,ask FROM ticks WHERE ms>=? AND ms<? ORDER BY ms DESC, seq DESC LIMIT 150',
                          ((end-3600)*1000,(end+1)*1000)).fetchall()
         moves = list(quote_moves(c, start+1, end+1))
+        if cursor is not None and cursor > end+1:
+            lower = (end+1)*1000
+            tail = c.execute("SELECT ms,bid,ask FROM ticks WHERE ms>=? AND (ms,seq)<(?,?) ORDER BY ms,seq",
+                             (lower, *quote_key(cursor))).fetchall()
+            prev = tape[0] if tape else None
+            for tick in tail:
+                ms, bid, _ = tick
+                direction = (bid > prev[1]) - (bid < prev[1]) if prev and ms-prev[0]<=3000 else 0
+                moves.append((end+1, bid, direction))
+                prev = tick
+            tape = (tail[::-1]+tape)[:150]
         latest = c.execute('SELECT max(ts) FROM depth').fetchone()[0]
         first = c.execute('SELECT min(ts) FROM depth').fetchone()[0]
-    return dict(end=end, first=first, latest=latest, depth=[[t,json.loads(s)] for t,s in depth],
+        first_tick = c.execute('SELECT min(ms)/1000 FROM ticks').fetchone()[0]
+        last_tick = c.execute('SELECT max(ms)/1000 FROM ticks').fetchone()[0]
+    return dict(end=end, first=first, latest=latest, firstTick=first_tick, latestTick=last_tick,
+                depth=[[t,json.loads(s)] for t,s in depth],
                 seconds=seconds, tape=tape, bins=bins, moves=moves)
+
+
+def history_offset(minutes):
+    """Recover broker clock over a market closure from overlapping, closed Bid minutes."""
+    if not minutes:
+        return None
+    prices = {r[0]: r[4] for r in minutes[:-1]}
+    with db() as c:
+        ms = c.execute('SELECT max(ms) FROM ticks').fetchone()[0]
+        if not ms:
+            return None
+        end = ms//60000*60
+        observed = {}
+        for t, bid in c.execute('SELECT ms/60000*60,bid FROM ticks WHERE ms>=? AND ms<? ORDER BY ms,seq',
+                                ((end-900)*1000, end*1000)):
+            observed[t] = bid
+    if len(set(observed.values())) < 4:
+        return None
+    matches = [offset for offset in range(-50400, 50401, 900)
+               if sum(prices.get(t+offset) == bid for t,bid in observed.items())
+               >= max(5, len(observed)*0.8)]
+    return matches[0] if len(matches)==1 else None
 
 
 def terminal_path():
@@ -167,6 +231,9 @@ class TickHistory:
         self.failed = {}
         self.active = None
         self.offset = None
+        self.last_offset = None
+        self.observed = {}
+        self.logged = None
         self.started = False
 
     def request(self, start, end, priority=True):
@@ -185,7 +252,20 @@ class TickHistory:
                         failed=sum(h in self.failed for h in hours),
                         revision=sum(self.done.get(h, 0) for h in hours))
 
+    def offset_at(self, stamp):
+        return self.observed.get(int(stamp)//86400, self.offset if self.offset is not None else self.last_offset)
+
     def connect(self, mt, symbol, offset):
+        day = int(clock())//86400
+        if self.logged != (day, offset):
+            with db() as c:
+                c.execute('INSERT OR REPLACE INTO clock_log VALUES (?,?,?)', (symbol,day,offset))
+            self.observed[day] = offset
+            self.logged = day, offset
+        if self.last_offset != offset:
+            with db() as c:
+                c.execute('INSERT OR REPLACE INTO broker_clock VALUES (?,?)', (symbol,offset))
+            self.last_offset = offset
         self.offset = offset
         if not self.started:
             now = int(clock())
@@ -205,14 +285,15 @@ class TickHistory:
             try:
                 start = hour*3600
                 end = min(start+3600, int(clock()))
-                stamp = lambda t: datetime.fromtimestamp(t+offset, timezone.utc)
+                shift = self.offset_at(start)
+                stamp = lambda t: datetime.fromtimestamp(t+shift, timezone.utc)
                 batch = mt.copy_ticks_range(symbol, stamp(start), stamp(end), mt.COPY_TICKS_INFO)
                 if batch is None or offset != self.offset:
                     raise RuntimeError('MT5 history unavailable')
                 # Use half-open hours, even when the terminal includes the last endpoint.
-                batch = batch[(batch['time_msc'] >= (start+offset)*1000) &
-                              (batch['time_msc'] < (end+offset)*1000)]
-                write_market(end, None, batch, offset)
+                batch = batch[(batch['time_msc'] >= (start+shift)*1000) &
+                              (batch['time_msc'] < (end+shift)*1000)]
+                write_market(end, None, batch, shift)
                 with self.lock:
                     self.done[hour] = len(batch)+1
                     self.failed.pop(hour, None)
@@ -239,6 +320,10 @@ class Gold:
 
     def run(self):
         import MetaTrader5 as mt
+        with db() as c:
+            self.history.observed = dict(c.execute("SELECT day,skew FROM clock_log WHERE symbol=?", (self.symbol,)))
+            saved = c.execute('SELECT offset FROM broker_clock WHERE symbol=?', (self.symbol,)).fetchone()
+            self.history.last_offset = saved[0] if saved else None
         while True:
             subscribed = False
             try:
@@ -252,7 +337,7 @@ class Gold:
                 if not mt.symbol_info(self.symbol):
                     raise RuntimeError('请核对 MT5 品种名')
                 subscribed = mt.market_book_add(self.symbol)
-                last = sampled = cleaned = 0
+                last = sampled = cleaned = checked_offset = 0
                 cursor = None
                 while True:
                     info = mt.terminal_info()
@@ -278,6 +363,11 @@ class Gold:
                             self.bars[tf] = ([r for r in old if r[0] < tail[0][0]]+tail)[-1501:]
                         last = clock()
                     now = int(clock())
+                    if self.history.offset is None and now-checked_offset>60:
+                        checked_offset = now
+                        recovered = history_offset(self.bars.get('M1'))
+                        if recovered is not None:
+                            self.history.connect(mt, self.symbol, recovered)
                     if self.ticks['confirmed'] and clock()-self.ticks['received'] < 25 and now > sampled:
                         self.book = order_book(mt.market_book_get(self.symbol)) if subscribed else []
                         self.book_at = now if self.book else 0
@@ -294,7 +384,7 @@ class Gold:
                                 if cleanup:
                                     with self.history.lock:
                                         self.history.done = {h:n for h,n in self.history.done.items()
-                                                             if h*3600 >= now-7*86400}
+                                                             if h*3600 >= now-30*86400}
                                     cleaned = now
                                 if batch is not None and len(batch):
                                     cursor = int(batch[-1]['time'])

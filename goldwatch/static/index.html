@@ -4,25 +4,58 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>金衡 · 黄金看盘</title>
  <link rel="stylesheet" href="style.css?v=core2">
- <link rel="stylesheet" href="brief.css?v=20261215-4">
+ <link rel="stylesheet" href="brief.css?v=ictbias1">
  <link rel="stylesheet" href="pa.css?v=20261215-4">
- <link rel="stylesheet" href="ai.css?v=20261215-4">
- <link rel="stylesheet" href="windows.css?v=panel1">
+ <link rel="stylesheet" href="ai.css?v=dock1">
+ <link rel="stylesheet" href="windows.css?v=desk3">
  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23f5ca70' d='M0 28l5-11h6L6 28zm9 0l8-18h6l-8 18zm9 0L29 3h3l-8 25z'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="panels.css?v=1">
+<link rel="stylesheet" href="studio.css?v=replay4">
+<link rel="stylesheet" href="pro.css?v=lab1">
+<link rel="stylesheet" href="lab.css?v=lab1">
+<link rel="stylesheet" href="studies.css?v=lab1">
 </head>
 <body>
 <header>
  <div class="brand"><svg width="33" height="28" viewBox="0 0 36 30"><path fill="currentColor" d="M0 28l5-11 8-3-6 14zm10 0L18 9l8-3-9 22zm10 0L31 3l5-2-9 27z"/></svg>金衡</div>
- <nav id="nav"><button data-v="gold" class="on">综合看盘</button><button data-v="flow">足迹与深度</button><button data-v="pa">PA 诊断</button><button data-v="analysis">结构分析</button><button data-v="brief">黄金简报</button><button data-v="replay">历史回放</button></nav>
+ <nav id="nav"><button data-v="gold" class="on">综合看盘</button><button data-v="flow">足迹与深度</button><button data-v="pa">PA 诊断</button><button data-v="analysis">结构分析</button><button data-v="brief">黄金简报</button></nav>
+ <button id="marketPicker" aria-haspopup="dialog" title="切换股票、期货、加密现货和永续合约">多市场 ▾</button>
+ <button id="aiToggle" aria-controls="aiDock" aria-expanded="false" title="打开右侧 AI 分析窗口"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M11 3v14M5 12l3-4"/></svg>AI 分析</button>
+ <button id="replayMode" aria-expanded="false" aria-controls="timeline">回放</button>
  <div class="push"></div><span id="badge">连接中</span><time id="clock"></time><span class="muted bj">北京时间</span>
  <button id="alarm" class="icon" title="价格提醒" aria-label="价格提醒"></button>
  <button id="settings" class="icon" title="设置 · 显示与数据源、模型 API" aria-label="设置" aria-haspopup="dialog"></button>
 </header>
+<section id="timeline" hidden aria-label="全局回放">
+ <div class="transport"><strong>回放</strong>
+ <label>起点 <input id="replayStart" aria-label="北京时间起点" type="datetime-local" step="1" required></label>
+ <button id="replayRecent">最近盘口</button><button id="replayGo">开始回放</button>
+ <time id="replayClock">北京时间</time>
+ <button id="replayPrev">上一步</button><button id="replayPlay">播放</button><button id="replayNext">下一步</button>
+ <label>步长 <select id="replayStep"><option value="tick">逐 Tick</option><option value="1">1 秒</option><option value="30">30 秒</option><option value="60">1 分钟</option><option value="300">5 分钟</option><option value="900">15 分钟</option><option value="3600">1 小时</option><option value="14400">4 小时</option><option value="86400">1 天</option></select></label>
+ <select aria-label="播放速度" id="replaySpeed"><option value="1">1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option><option value="50">50×</option></select>
+ <label title="前进时跳过已知的 K 线空档"><input type="checkbox" id="skipGap"> 跳空档</label>
+ <button id="resumeReplay">继续上次</button><button id="practice">模拟交易</button><button id="train">盲盘训练</button><button id="retryTrain" hidden>再练一次</button><button id="locateExit" hidden>到平仓</button>
+ <button id="replayExit">取消</button></div>
+ <div id="trainingHint"></div><div class="coverage">
+  <select id="coverSpan" aria-label="时间轴范围"><option value="3600">1 小时</option><option value="86400" selected>1 日</option><option value="604800">7 日</option><option value="2592000">30 日</option></select>
+  <button id="coverLeft" title="前一段">‹</button><span id="coverStart"></span>
+  <div id="tracks"><i></i><i></i><i></i><input type="range" id="scrub" aria-label="拖动跳转回放" step="1"></div>
+  <span id="coverEnd"></span><button id="coverRight" title="后一段">›</button>
+  <span class="legend"><b>K 线</b><b>逐笔</b><b>盘口</b></span><button id="coverInfo" title="时间校正、记录和存储设置">数据</button>
+ </div>
+</section>
 <main>
  <section id="work">
   <div id="tools"></div>
-  <div id="chart"><canvas id="price"></canvas><div id="tip" hidden></div><div id="hint"></div></div>
+  <div id="drawRail" role="toolbar" aria-label="黄金绘图工具" aria-orientation="vertical"></div>
+  <div id="chart"><canvas id="price"></canvas><div id="studyLegend" hidden></div><button id="studyToast" hidden></button><div id="tip" hidden></div><div id="hint"></div>
+   <div id="chartNav" role="group" aria-label="图表导航"></div>
+   <button id="autoPrice" hidden aria-label="恢复自动价格轴" title="恢复自动价格轴 · 双击价格轴">自动</button>
+   <button id="returnLatest" hidden title="保留缩放，返回最右一根 K 线"></button>
+  </div>
+  <div id="labBand" hidden></div>
+  <div id="studyStack" hidden></div>
   <div id="subhead"></div>
   <div id="sub"><canvas id="delta"></canvas><div id="subtip" hidden></div><div id="paDesk"></div></div>
  </section>
@@ -33,6 +66,7 @@
    <p id="briefText">正在读取黄金各周期的已收盘数据…</p>
    <div class="flex"><button id="details">数据与口径</button><button id="explain" hidden>本地模型解读</button><button class="on" id="copy">复制简报</button></div>
   </div>
+  <section id="briefBias" aria-label="日内偏向"></section>
   <div id="framePanel">
    <div class="briefHeading"><b>多周期结构</b><small id="frameLabel"></small><span class="push"></span><small>点击周期查看结构图 ↗</small></div>
    <div class="matrix labels"><span>周期</span><span>近 40 根走势</span><span>收盘价</span><span>单根涨跌</span><span>市场状态</span><span>ATR 14</span><span>ER 20</span></div>
@@ -51,6 +85,16 @@
   </section>
  </section>
 </main>
+<aside id="aiDock" aria-labelledby="aiDockTitle" hidden>
+ <div id="aiResize" role="separator" aria-orientation="vertical" aria-label="调整 AI 分析窗口宽度" tabindex="0"></div>
+ <div class="aiDockTitle">
+  <h2 id="aiDockTitle">AI 分析</h2><span class="push"></span>
+  <button data-ai="config" title="模型设置">模型设置</button>
+  <button id="aiClose" aria-label="关闭 AI 分析窗口" title="关闭 AI 分析窗口">×</button>
+ </div>
+ <div id="aiSource"></div>
+ <section id="aiBar" aria-label="模型分析与报告"></section>
+</aside>
 <footer><span id="mtstatus"></span><span id="depthstatus"></span><span id="save"></span><span class="push"></span><span id="notice"></span><span>UTC+8</span></footer>
 <dialog id="modal"></dialog>
 <div id="smcMenu" popover aria-label="结构图层">
@@ -64,7 +108,8 @@
  <label><input type="checkbox" value="fvg">公允价值缺口<small>FVG</small></label>
  <label><input type="checkbox" value="ifvg">反向缺口 IFVG<small>IFVG</small></label>
  <label><input type="checkbox" value="ob">订单块<small>OB</small></label>
- <label><input type="checkbox" value="breaker">破坏块 BB<small>BB</small></label></section>
+ <label><input type="checkbox" value="breaker">破坏块 BB<small>BB</small></label>
+ <label><input type="checkbox" value="unicorn">独角兽 Unicorn<small>BB ∩ FVG</small></label></section>
  <section><h4>流动性</h4>
  <label><input type="checkbox" value="pools">等高 / 等低<small>EQH · EQL</small></label>
  <label><input type="checkbox" value="liquidity">BSL / SSL<small>买卖方流动性</small></label>
@@ -75,18 +120,33 @@
  <label><input type="checkbox" value="fib">波段回撤<small>斐波那契分区</small></label>
  <label><input type="checkbox" value="sessions">交易时段<small>伦敦 · 纽约</small></label>
  </section></div>
- <p>图表时间按伦敦 16–01、纽约 21–06 固定划分，不切换夏令时。H1 及以下悬停查看时段高低。</p>
+ <p>伦敦、纽约均按当地 08–17 时划分，自动切换夏令时。H1 及以下悬停查看时段高低。</p>
 </div>
 <dialog id="modelDialog" aria-labelledby="modelTitle"></dialog>
-<script defer src="ai.js"></script>
-<script src="panels.js?v=pan3"></script>
-<script src="charts.js?v=latest6"></script>
-<script src="flow.js?v=latest6"></script>
-<script src="structure.js?v=latest6"></script>
-<script src="ict.js?v=layers2"></script>
-<script src="structure_layers.js?v=layers2"></script>
-<script src="brief.js?v=core2"></script><script src="pa.js"></script>
+<div id="drawingMenu" class="chartMenu" popover></div>
+<div id="workspaceMenu" class="chartMenu" popover></div>
+<script defer src="ict_ai.js?v=lab1"></script>
+<script defer src="ai.js?v=lab1"></script>
+<dialog id="studyCenter" aria-label="指标中心"></dialog>
+<script src="study_math.js?v=lab1"></script>
+<script src="lab_math.js?v=lab1"></script>
+<script src="lab.js?v=lab1"></script>
+<script src="pine_host.js?v=lab1"></script>
+<script src="research.js?v=lab1"></script>
+<script src="studies.js?v=lab1"></script>
+<script src="panels.js?v=lab1"></script>
+<script src="charts.js?v=lab1"></script>
+<script src="drawing.js?v=lab1"></script>
+<script src="studio.js?v=lab1"></script>
+<script src="flow.js?v=lab1"></script>
+<script src="structure.js?v=ictbias1"></script>
+<script src="ict.js?v=ictbias1"></script>
+<script src="structure_layers.js?v=ictbias1"></script>
+<script src="brief.js?v=ictbias1"></script><script src="pa.js?v=dock1"></script>
 <script src="market_settings.js?v=desk1"></script>
-<script src="windows.js?v=pan3"></script>
-<script src="dashboard.js?v=right5"></script>
+<script src="practice.js?v=lab1"></script>
+<script src="desktop.js?v=lab1"></script>
+<script src="timeline.js?v=lab1"></script>
+<script src="windows.js?v=lab1"></script>
+<script src="dashboard.js?v=lab1"></script>
 </body></html>

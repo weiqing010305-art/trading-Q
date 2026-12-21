@@ -8,3 +8,7 @@ data/
 runs/
 goldwatch/local/
 *.parquet
+
+/AlphaMaster/
+/exports/mt5/*_20Y_frozen_strategy.json
+/goldwatch/signals.py

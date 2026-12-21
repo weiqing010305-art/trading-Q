@@ -23,32 +23,107 @@ function priorLevels(daily,rows,offset){
 }
 // 独立缓存实时和归档日线。对齐使用经纪商原始日界，回放不得借用实时数据。
 const dailyCache=new Map();
+// D1 只使用当前经纪商交易日之前已结束的日线。
+function dailySnapshot(daily,day){
+ const closed=daily.filter(b=>b[0]+daySeconds<=day).slice(-200);
+ const prev=closed.at(-1),before=closed.at(-2);
+ if(!prev||day-prev[0]>7*daySeconds)return null;
+ const up=before&&prev[2]>before[2],down=before&&prev[3]<before[3];
+ return {prev,closed,bias:closed.length>=40?inspectStructure(closed).bias:null,
+  sweep:!before?'—':up&&down?'双侧越界':up?'越过前高':down?'越过前低':'区间内',
+  location:prev[2]>prev[3]?(prev[4]-prev[3])/(prev[2]-prev[3]):null}
+}
 function dailyContext(rows){
- const live=S.page!=='replay'&&!!S.gold.rows?.length;
- const offset=live?S.offset||0:0;
+ const replay=!!S.review,live=!replay&&!!S.gold.rows?.length;
+ const offset=live||replay?S.offset||0:0;
  const day=Math.floor((rows.at(-1)[0]+offset)/daySeconds)*daySeconds;
- const key=(live?'mt':'archive')+day;
+ const key=[replay?'replay':live?'mt':'archive',day,offset].join('/');
  const cached=dailyCache.get(key);
  if(cached?.rows?.length===0&&Date.now()-cached.started>30000)dailyCache.delete(key);
  if(!dailyCache.has(key)){
   if(dailyCache.size>=12)dailyCache.delete(dailyCache.keys().next().value);
   const entry={rows:null,started:Date.now()};
   dailyCache.set(key,entry);
-  get(live?'state?tf=D1':'bars?tf=D1&size=24&until='+(day-1))
-   .then(r=>{entry.rows=live?r.gold.rows.slice(0,-1):r.rows})
+  (replay?reviewCandles('D1',day-offset,200):get(live?'state?tf=D1':'bars?tf=D1&size=200&until='+(day-1)))
+   .then(r=>{
+    entry.rows=live?r.gold.rows.slice(0,-1):r.rows;
+    if(replay)for(const row of entry.rows)row[0]+=offset;
+    entry.snapshot=dailySnapshot(entry.rows,day)
+   })
    .catch(()=>{entry.rows=[]})
    .finally(()=>{
-    if(S.patterns&&(S.layers.previous||S.layers.liquidity))draw()
+    if(S.patterns)draw()
    })
  }
- const daily=dailyCache.get(key).rows;
- return daily?priorLevels(daily,rows,offset):null
+ const {snapshot,rows:daily}=dailyCache.get(key);
+ return {snapshot,prior:daily?priorLevels(daily,rows,offset):null}
 }
 
-// 固定图表时间 (UTC+8)。跨午夜的纽约时段按开始日归组。
+// 只取同一纽约日期、恰在 00:00 开盘的已收盘棒。缺棒时不借用相邻价格。
+const nyClock=new Intl.DateTimeFormat('en-GB',{timeZone:'America/New_York',year:'numeric',
+ month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function nyMidnightOpen(rows,stamp,offset=0){
+ const target=nyClock.format(stamp*1000).slice(0,-5)+'00:00';
+ for(let i=rows.length-1;i>=0;i--){
+  const t=rows[i][0]-offset;
+  if(t<stamp-25*3600)break;
+  if(t<=stamp&&t%3600===0&&nyClock.format(t*1000)===target)return rows[i][1]
+ }
+ return null
+}
+function biasPanel(snapshot,prior,view,bar,midnight,tf,showUnicorn=true){
+ const close=bar[4],prev=snapshot?.prev,loc=snapshot?.location,bias=snapshot?.bias;
+ const heading=bias==null?(prior===null?'读取日线中':'日线不足'):bias>0?'↑ 多头':bias<0?'↓ 空头':'未定';
+ const pos=!prev?'—':close>prev[2]?'昨高上方':close<prev[3]?'昨低下方':
+  close===(prev[2]+prev[3])/2?'昨区间中点':close>(prev[2]+prev[3])/2?'昨区间上半':'昨区间下半';
+ const levels=[...view.levels,...(prior||[]).filter(p=>!p.broken).map(p=>({...p,high:p.name.endsWith('高')}))];
+ const nearest=high=>{
+  const sign=high?1:-1;
+  let best;
+  for(const p of levels){
+   if(p.high!==high||sign*(p.price-close)<=0)continue;
+   if(!best||sign*(p.price-best.price)<0)best=p
+  }
+  return best?best.name+' '+px(best.price):'—'
+ };
+ const items=[
+  ['昨日越界',snapshot?.sweep??'—'],
+  ['昨收位置',loc==null?'—':(loc===.5?'中点':loc>.5?'上半':'下半')+' '+fmt(loc*100,1)+'%'],
+  [tf+' 收盘',pos],
+  ['纽约零点',midnight==null?'—':(close===midnight?'平于 ':close>midnight?'高于 ':'低于 ')+px(midnight)],
+  ['上方未扫',nearest(true)],['下方未扫',nearest(false)]
+ ];
+ if(showUnicorn){
+  const z=view.unicorns.findLast(u=>u.ended===null);
+  items.push(['独角兽',!z?'暂无有效区':(z.up?'↑ ':'↓ ')+(z.firstTouch==null?'待回踩':'已回踩')])
+ }
+ const title='日内偏向 · Daily Bias',direction='D1 '+heading;
+ const html='<h3 title="按最近一次已确认的日线主结构突破判断方向">'+title+
+  '<small class="'+(bias>0?'up':bias<0?'down':'muted')+'">'+direction+'</small></h3>'+
+  '<div class="biasFacts">'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>';
+ return {html,text:[title,direction,...items.map(pair=>pair.join(' '))].join(' · ')}
+}
+function chartBiasPanel(){
+ if(S.tf==='D1')return '';
+ const v=S.ict,bar=v.bars.at(-1);
+ const asOf=bar[0]+structureSeconds[S.tf]-1;
+ const midnight=nyMidnightOpen(v.bars,asOf)??structureFrames.rows.M15?.midnight;
+ return biasPanel(v.daily,S.priorLevels,v,bar,midnight,S.tf,S.layers.unicorn).html
+}
+
+// Compute 08:00 local from the same day's UTC noon. DST changes precede the session.
+function sessionShift(rule,t){
+ const day=Math.floor(t/daySeconds);
+ if(rule.day!==day){
+  rule.format??=new Intl.DateTimeFormat('en-GB',{timeZone:rule.zone,hour:'2-digit',hourCycle:'h23'});
+  rule.shift=(20-Number(rule.format.format(new Date((day*daySeconds+43200)*1000))))*3600;
+  rule.day=day
+ }
+ return rule.shift
+}
 const sessionRules=[
- {name:'伦敦',hour:16,color:'#9565d4'},
- {name:'纽约',hour:21,color:'#d08a31'}
+ {name:'伦敦',zone:'Europe/London',color:'#9565d4'},
+ {name:'纽约',zone:'America/New_York',color:'#d08a31'}
 ];
 function sessionRanges(rows,seconds){
  if(seconds>3600)return [];
@@ -56,7 +131,7 @@ function sessionRanges(rows,seconds){
  for(const rule of sessionRules){
   let range;
   for(let i=0;i<rows.length;i++){
-   const [t,,h,l]=rows[i],shift=(rule.hour-8)*3600;
+   const [t,,h,l]=rows[i],shift=sessionShift(rule,t);
    const open=Math.floor((t-shift)/daySeconds)*daySeconds+shift;
    if(t>=open+9*3600)continue;
    if(range?.open!==open){
@@ -146,6 +221,7 @@ function showLayerState(m,start,count,y,top,bot){
  const statuses={
   premium:!S.layers.premium?'Premium / Discount':range?'EQ '+px(range.mid):'等待完整区间',
   ifvg:S.layers.ifvg?flips('IFVG'):'IFVG',
+  unicorn:S.layers.unicorn?flips('Unicorn'):'BB ∩ FVG',
   breaker:S.layers.breaker?flips('BB'):'BB',
   liquidity:S.layers.liquidity?totals(groups.map(g=>g.price)):'BSL / SSL',
   swings:'HH · HL · LH · LL',breaks:'BOS · CHoCH',sweeps:'扫取 · 回踩',

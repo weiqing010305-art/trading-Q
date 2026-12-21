@@ -1,9 +1,9 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
-const S={depthSeconds:3,footCount:100,profile:true,cursor:1797308683};
+const S={depthSeconds:3,footCount:100,profile:true,deltaProfile:true,cursor:1797308683};
 const clamp=(x,a,b)=>Math.min(b,Math.max(x,a));
-const {flowBuckets,depthClusters,flowLayout,flowWindow,zoomFlowRight,quoteCvd,drawCvd}=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'static/flow.js'),'utf8')+'\n;({flowBuckets,depthClusters,flowLayout,flowWindow,zoomFlowRight,quoteCvd,drawCvd})',{S,clamp,GOLD:'gold',INK:'ink',timeGuide(){}});
+const {flowBuckets,depthClusters,flowLayout,flowWindow,zoomFlowRight,quoteCvd,drawCvd,paintSummary,paintRanges,drawProfile,cvdDivergences,drawCvdDivergences}=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'static/flow.js'),'utf8')+'\n;({flowBuckets,depthClusters,flowLayout,flowWindow,zoomFlowRight,quoteCvd,drawCvd,paintSummary,paintRanges,drawProfile,cvdDivergences,drawCvdDivergences})',{S,clamp,GOLD:'gold',INK:'ink',timeGuide(){},$:id=>{assert.equal(id,'subtip');return {}}});
 test('足迹按报价时间和价格分列，保留平价，排除游标之后的数据',()=>{
  const moves=[[9,50,1],[10,3000.01,0],[10,3000.02,1],[11,3000.01,-1],[20,3000.15,1],[21,4000,1]];
  const {bars,profile}=flowBuckets(moves,10,21,10,10);
@@ -19,6 +19,40 @@ test('足迹按报价时间和价格分列，保留平价，排除游标之后�
  assert.equal(bars[0].rows.get(30000).up,1);
  assert.equal(bars[0].rows.get(30000).down,1);
  assert.equal([...profile.values()].reduce((a,b)=>a+b,0),4)
+});
+test('分价 Delta 合并历史与实时，平价只计次数，排除截止点及以后',()=>{
+ const history=[{time:0,open:10,close:10.02,low:10,high:10.02,rows:[[10,2,3,1],[10.02,1,0,1]]}];
+ const ticks=[[60,10.01,1],[61,10.01,1],[62,10.10,-1],[63,10.10,-1],[64,10.2,0],[65,10.10,1]];
+ const {profile,deltas,bars}=flowBuckets(ticks,0,65,60,10,history);
+ assert.equal(profile.get(100),10);
+ assert.equal(deltas.get(100),1);
+ assert.equal(deltas.get(101),-2);
+ assert.equal(deltas.get(102),0);
+ assert.equal([...deltas.values()].reduce((s,v)=>s+v,0),bars.reduce((s,b)=>s+b.delta,0))
+});
+test('分价 Delta 与报价分布按价对齐，红左绿右，共用零轴且可独立开关',()=>{
+ const before={...S};
+ try{
+  for(const W of [340,1120,1856])for(const profile of [true,false])for(const deltaProfile of [true,false]){
+   Object.assign(S,{profile,deltaProfile});
+   const g=flowLayout(W),boxes=[],lines=[];
+   assert.ok(g.right>g.left);
+   Object.assign(g,flowBuckets([[1,10,1],[2,11,-1],[3,11,-1],[4,12,0]],0,5,5,100),
+    {y:p=>300-10*p,increment:100,top:20,bottom:270});
+   drawProfile({box:(...a)=>boxes.push(a),line:(...a)=>lines.push(a),text(){}},g,11);
+   const deltaBars=boxes.filter(([x])=>x<g.deltaRight);
+   assert.equal(boxes.length,(profile?3:0)+(deltaProfile?2:0));
+   assert.equal(deltaBars.length,deltaProfile?2:0);
+   if(!deltaProfile)continue;
+   const [pos,neg]=deltaBars,zero=g.deltaRight-g.deltaWidth/2;
+   assert.equal(pos[0],zero);
+   assert.equal(neg[0]+neg[2],zero);
+   assert.equal(neg[2],pos[2]*2);
+   assert.ok(neg[0]>g.right&&pos[0]+pos[2]<=g.axis-g.profileWidth);
+   assert.ok(lines.some(([x,,x2])=>x===zero&&x2===zero));
+   if(profile)assert.equal(pos[1],boxes[0][1])
+  }
+ }finally{Object.assign(S,before)}
 });
 test('缺少行情时留空，不补造蜡烛',()=>{
  const {bars}=flowBuckets([[1,3,0],[31,4,1]],1,33,10,5);
@@ -126,9 +160,13 @@ test('足迹周期按整分钟对齐，切换屏宽和每列周期不改变根�
 });
 test('历史价位汇总与逐笔拼接保留开高低收、平价和净变动',()=>{
  const ticks=[[0,10,0],[1,10.01,1],[2,10,-1],[60,11,0],[120,12,1]];
- const prior=[{time:0,open:10,high:10.01,low:10,close:10,rows:[[10,1,1,0],[10.01,0,0,1]]}];
+ const prior=[{time:0,open:10,high:10.01,low:10,close:10,minDelta:0,maxDelta:1,rows:[[10,1,1,0],[10.01,0,0,1]]}];
  for(const grid of [1,10]){
-  assert.deepEqual(flowBuckets(ticks.slice(3),0,120,60,grid,prior),flowBuckets(ticks,0,120,60,grid))
+  const combined=flowBuckets(ticks.slice(3),0,120,60,grid,prior),all=flowBuckets(ticks,0,120,60,grid);
+  assert.equal(combined.bars[0].path,null);
+  assert.deepEqual(Array.from(all.bars[0].path),[0,0,1,0]);
+  all.bars[0].path=null;
+  assert.deepEqual(combined,all)
  }
 });
 
@@ -163,18 +201,104 @@ test('默认一分钟主图直接向历史拖动，缩小时可显示超过一�
   assert.equal(wide.end,past.end)
  }finally{Object.assign(S,before)}
 });
-test('报价 CVD 累加净变动，零变动保留，空列断开重算',()=>{
- const bars=[3,-2,0,null,-4,1].map(delta=>({count:delta===null?0:5,delta}));
- assert.deepEqual(quoteCvd(bars),[3,1,1,null,-4,-3]);
- assert.deepEqual(quoteCvd(bars.slice(1,3)),[-2,-2])
+test('北京零点归零，空列断线但不重算，缩放后同一时刻累计一致',()=>{
+ const bars=[3,-2,0,null,-4,1,2].map((delta,i)=>({time:57600+(i-6)*60,count:delta===null?0:5,delta}));
+ const full=quoteCvd(bars,10);
+ assert.deepEqual(full,[13,11,11,null,7,8,2]);
+ assert.deepEqual(quoteCvd(bars.slice(2),11),full.slice(2));
+ assert.deepEqual(quoteCvd(bars.slice(-1),999),[2])
 });
 
 test('CVD 标题显示最新累计值，光标移到历史列时保持更新',()=>{
  const labels=[];
  const ctx={W:800,H:200,line(){},box(){},text(t){if(String(t).startsWith('累计净上调'))labels.push(t)}};
- const g={bars:[{count:3,delta:3},{count:2,delta:-2}],left:0,axis:700,x:i=>i*20,hover:0};
+ const g={start:57600,bars:[{time:57600,count:3,delta:3},{time:57660,count:2,delta:-2}],left:0,axis:700,x:i=>i*20,hover:0};
  drawCvd(ctx,g);
  g.bars[1].delta=-3;
  drawCvd(ctx,g);
  assert.deepEqual(labels,['累计净上调 1','累计净上调 0'])
 });
+
+test('CVD 纵轴以可见值为准，忽略空列，正负区间独立缩放',()=>{
+ function plot(deltas){
+  const ticks=[],points=[],labels=[];
+  const ctx={W:800,H:221,line(){},box(x,y){points.push(y+2)},text(t,x,y,col){
+   if(col==='ink')ticks.push(Number(t));
+   if(t.startsWith('累计净上调'))labels.push(t)
+  }};
+  const bars=deltas.map((delta,k)=>({time:57600+k*60,count:delta==null?0:5000,delta}));
+  drawCvd(ctx,{start:57600,bars,left:0,axis:700,x:k=>k*20,hover:0});
+  return {ticks,points,labels}
+ }
+ for(const sign of [-1,1]){
+  const {ticks,points,labels}=plot([4860*sign,null,-210*sign]);
+  assert.ok(!ticks.includes(0));
+  assert.ok(ticks.includes(4860*sign)&&ticks.includes(4650*sign));
+  assert.equal(Math.abs(points[0]-points[1]),150);
+  assert.deepEqual(labels,['累计净上调 '+4650*sign])
+ }
+ assert.ok(plot([-10,25]).ticks.includes(0));
+ assert.deepEqual(plot([-4757,0]).ticks,[-4757]);
+ assert.deepEqual(plot([0]).ticks,[0]);
+ assert.deepEqual(plot([null,null]).ticks,[])
+});
+
+function swingBars(sign=1,start=57600){
+ return [2,3,6,4,3,5,8,4,2].map((v,i)=>({
+  time:start+60*i,count:5,delta:-sign,open:100,close:100,
+  high:sign===1?100+v:101,low:sign===1?99:100-v
+ }))
+}
+test('顶底背离连接两根极值影线，第二个极值右侧两根收盘才显示',()=>{
+ for(const sign of [1,-1]){
+  const bars=swingBars(sign),end=bars.at(-1).time+60;
+  const lines=[],g={bars,end,seconds:60,x:i=>10*i+5,y:p=>200-p};
+  assert.equal(cvdDivergences(bars,60,end-1).length,0);
+  drawCvdDivergences({line:(...args)=>lines.push(args)},g);
+  assert.deepEqual(lines,[[25,100-sign*6,65,100-sign*8,'#ffe600',2]]);
+  bars[6].delta=3*sign;
+  assert.equal(cvdDivergences(bars,60,end).length,0);
+  bars[6].delta=5*sign;
+  assert.equal(cvdDivergences(bars,60,end).length,0)
+ }
+});
+test('背离不跨空列、缺失时段和北京零点，不连接等高点',()=>{
+ const check=bars=>assert.equal(cvdDivergences(bars,60,Infinity).length,0);
+ const gap=swingBars();gap[4].count=0;check(gap);
+ const missing=swingBars();missing.splice(4,1);check(missing);
+ check(swingBars(1,57600-240));
+ const flat=swingBars();flat[6].high=flat[2].high;check(flat);
+ const plateau=swingBars();plateau[1].high=plateau[2].high;
+ const [line]=cvdDivergences(plateau,60,Infinity);
+ assert.equal(line.from,2)
+});
+
+test('柱底色柱共享零轴和比例，显示本列 Δ 与柱内两端，缺失极值不补零',()=>{
+ const labels=[],boxes=[],lines=[];
+ const bars=[8,-16,0,null,4].map(delta=>({count:delta==null?0:216,delta,maxDelta:14,minDelta:-22}));
+ bars[4].maxDelta=bars[4].minDelta=null;
+ paintSummary({box:(...p)=>boxes.push(p),line:(...p)=>lines.push(p),text:(v,x,y)=>labels.push([v,x,y])},
+  {bottom:180,right:300,bars,dx:60,x:i=>30+i*60},62);
+ assert.deepEqual(labels.map(([v])=>v),['14','8','-22','14','-16','-22','14','0','-22','—','4','—','最大 Δ','Δ','最小 Δ']);
+ const bodies=boxes.filter(([,y,w])=>y===214&&w===12);
+ assert.equal(bodies.length,3);
+ assert.ok(bodies[0][3]<0);
+ assert.equal(bodies[1][3],-2*bodies[0][3]);
+ assert.equal(bodies[2][3],bodies[0][3]/2);
+ assert.ok(lines.some(([x,y,x2,y2])=>x===x2&&y===214&&y2===240));
+ assert.ok(lines.some(([x,y,x2,y2])=>x===x2&&y===214&&y2<214))
+})
+
+test('失衡带沿连续报价延伸，触及区间或遇到缺列即停止',()=>{
+ const bar=keys=>({count:keys.length,rows:new Map(keys.map(k=>[k,1])),stack:new Set()});
+ for(const ending of [bar([102]),bar([])]){
+  const bars=[bar([100,101,102]),bar([108]),ending,bar([109])];
+  bars[0].stack=new Set(['100:1','101:1','102:1']);
+  const boxes=[];
+  paintRanges({box:(...p)=>boxes.push(p),line(){}},
+    {bars,x:i=>50+100*i,y:p=>200-p,increment:100,dx:100,right:400});
+  assert.equal(boxes.length,1);
+  assert.equal(boxes[0][0]+boxes[0][2],200);
+  assert.equal(boxes[0][3],3)
+ }
+})

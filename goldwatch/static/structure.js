@@ -238,7 +238,7 @@ function displayedZones(m){
 }
 function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
  const {line,box,c}=ctx;
- const zoneColor=z=>z.name==='IFVG'?(z.up?'#198ed4':'#ae59ca'):z.name==='BB'?(z.up?'#008d82':'#de7721'):
+ const zoneColor=z=>z.name==='Unicorn'?(ctx.light?'#a36700':'#ffd15c'):z.name==='IFVG'?(z.up?'#198ed4':'#ae59ca'):z.name==='BB'?(z.up?'#008d82':'#de7721'):
   ctx.light?(z.up?'#26c345':'#ff303a'):z.name==='OB'?GOLD:z.up?UP:DN;
  const known=data.length;
  if(!S.patterns||!known)return;
@@ -248,13 +248,17 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
  const pivots=S.layers.swings===false?[]:layers.pivots,past=layers.past;
  S.structure=m;S.analysisTime=data.at(-1)[0];
  const tips=[],pivotIndex=v=>S.layers.confirm?v.confirmed:v.index;
- S.priorLevels=S.layers.previous||S.layers.liquidity?dailyContext(data):null;
+ const daily=S.page==='markets'?null:dailyContext(data);
+ S.priorLevels=daily?.prior??null;
  S.ict=S.page==='markets'?null:ictView(data,m,S.internal,structureSeconds[S.tf],S.priorLevels);
  if(S.ict){
+  S.ict.daily=daily.snapshot;
+  S.ict.bars=data;
   // 每类保留两个标签，优先显示当前视窗有交集的区域。
-  S.ict.selected=['IFVG','BB'].flatMap(name=>{
+  const available=S.ict.extra.concat(S.ict.unicorns.filter(z=>z.ended===null));
+  S.ict.selected=['IFVG','BB','Unicorn'].flatMap(name=>{
    const overlaps=z=>Number(y(z.top)<=bot&&y(z.bottom)>=top);
-   return S.ict.extra.filter(z=>z.name===name).sort((a,b)=>overlaps(a)-overlaps(b)).slice(-2)
+   return available.filter(z=>z.name===name).sort((a,b)=>overlaps(a)-overlaps(b)).slice(-2)
   })
  }
  const active=displayedZones(m);
@@ -288,7 +292,7 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
   const xx=x(z.index),yy=y(z.top),h=y(z.bottom)-yy,col=zoneColor(z);
   if(yy>bot||yy+h<top)continue;
   if(hover>=z.index&&S.mouse&&S.mouse.y>=yy-2&&S.mouse.y<=yy+h+2)hoveredZone=z;
-  box(xx,yy,right-xx,h,col+(ctx.light?'40':'31'));
+  box(xx,yy,right-xx,h,col+(z.name==='Unicorn'?'68':ctx.light?'40':'31'));
   if(z.firstTouch!==null){
    const touch=x(z.firstTouch),from=z.up?yy:yy+h*(1-z.filled);
    box(touch,from,right-touch,h*z.filled,ctx.light?'#ffffff88':'#0b101799');
@@ -296,7 +300,7 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
    line(touch,boundary,right,boundary,col+'bd',1,[2,4])
   }
   for(const edge of [yy,yy+h])line(xx,edge,right,edge,col+(ctx.light?'55':'d0'),1.3,z.name==='OB'?[]:[6,4]);
-  zones.push({target:clamp(yy+h/2,top,bot),col:ctx.light&&z.source==null?(z.up?'#148244':'#c72f42'):col,label:z.name+(z.up?' ↑':' ↓')})
+  zones.push({target:clamp(yy+h/2,top,bot),col:ctx.light&&z.source==null&&z.name!=='Unicorn'?(z.up?'#148244':'#c72f42'):col,label:(z.name==='Unicorn'?'独角兽':z.name)+(z.up?' ↑':' ↓')})
  }
  paintLevels(ctx,m,data,x,y,top,bot,right,start,hover,zones,tips);
  for(const e of events){
@@ -375,6 +379,7 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
     tips.push(z.name+(z.up?' ↑  ':' ↓  ')+px(z.bottom)+'–'+px(z.top));
     if(z.index!==hover)tips.push(time(z.index)+' 确认');
     tips.push(status);
+    if(z.name==='Unicorn')tips.push(unicornDetail(z,time));
     if(z.source!=null){
      tips.push((z.name==='BB'?'原 OB ':'原 FVG ')+time(z.source)+' · 击穿 '+time(z.broken));
      if(z.change!=null)tips.push('扫取 '+time(z.sweep)+' · CHoCH '+time(z.change))
@@ -459,9 +464,10 @@ function alignedBars(rows,tf,cutoff,mt){
  return closed.filter(r=>r[0]+structureSeconds[tf]<=cutoff).slice(-200)
 }
 function frameBiases(m){
- const mt=!!S.gold.rows?.length,offset=mt?S.offset||0:0;
+ const replay=!!S.review,mt=!replay&&!!S.gold.rows?.length,offset=mt?S.offset||0:0;
  const cutoff=S.analysisTime+offset+structureSeconds[S.tf];
- const key=[S.tf,cutoff,mt,offset,S.internal].join('/');
+ const asOf=cutoff-offset-1;
+ const key=[S.tf,cutoff,replay,mt,offset,S.internal].join('/');
  const frames=structureFrames,periods=['M1','M5','M15','H1'],internal=S.internal;
  if(key!==frames.key){
   clearTimeout(frames.timer);frames.key=key;frames.rows={};
@@ -470,10 +476,11 @@ function frameBiases(m){
    await Promise.all(others.map(async tf=>{
     let entry=null;
     try{
-     const response=await get(mt?'state?tf='+tf:'bars?tf='+tf+'&size=200&until='+(cutoff-structureSeconds[tf]));
+     const response=replay?await reviewCandles(tf,cutoff,200):await get(mt?'state?tf='+tf:'bars?tf='+tf+'&size=200&until='+(cutoff-structureSeconds[tf]));
      const rows=alignedBars(mt?response.gold.rows:response.rows,tf,cutoff,mt);
-     if(rows.length>=40&&(mt||cutoff<response.last+2*structureSeconds[tf])){
-      entry={bias:inspectStructure(rows,internal).bias,time:rows.at(-1)[0]-offset}
+     if(rows.length>=40&&(replay||mt||cutoff<response.last+2*structureSeconds[tf])){
+      entry={bias:inspectStructure(rows,internal).bias,time:rows.at(-1)[0]-offset,
+       midnight:tf==='M15'?nyMidnightOpen(rows,asOf,offset):null}
      }
     }catch{ /* 不混用归档和 MT5 */ }
     if(key===frames.key)frames.rows[tf]=entry
@@ -496,8 +503,8 @@ function zoneList(m){
  for(const z of zones){
   const status=z.firstTouch===null?'未触及':(z.firstTouch===m.series.length-1?'首触 ':'已触及 ')+Math.floor(z.filled*100)+'%';
   const quotes=z.breakIndex==null?'':blockQuotes(S.rows,S.eventOffset+z.breakIndex);
-  const title='确认 '+time(z.index)+(z.source!=null?' · 原区域 '+time(z.source)+' · 击穿 '+time(z.broken):'')+(z.anchor!=null?' · 反向棒 '+time(z.anchor):'')+(z.firstTouch!==null?' · 首触 '+time(z.firstTouch):'')+(quotes?' · '+quotes:'');
-  html+='<div class="event" title="'+title+'"><b class="'+(z.up?'up':'down')+'">'+z.name+(z.up?'↑':'↓')+'</b><small>'+status+'</small><span>'+px(z.bottom)+'–'+px(z.top)+'</span></div>'
+  const title='确认 '+time(z.index)+(z.name==='Unicorn'?' · '+unicornDetail(z,time):'')+(z.source!=null?' · 原区域 '+time(z.source)+' · 击穿 '+time(z.broken):'')+(z.anchor!=null?' · 反向棒 '+time(z.anchor):'')+(z.firstTouch!==null?' · 首触 '+time(z.firstTouch):'')+(quotes?' · '+quotes:'');
+  html+='<div class="event" title="'+title+'"><b class="'+(z.up?'up':'down')+'">'+(z.name==='Unicorn'?'独角兽':z.name)+(z.up?'↑':'↓')+'</b><small>'+status+'</small><span>'+px(z.bottom)+'–'+px(z.top)+'</span></div>'
  }
  return html
 }
@@ -508,12 +515,18 @@ function insights(){
  const metric=(name,v)=>'<div><small>'+name+'</small><b>'+v+'</b></div>';
  let html='<h3>价格行为 · '+S.tf+'<small>已收盘 · '+(S.internal?'内部结构':'主结构')+'</small></h3><div class="section"><strong class="gold">'+trend+m.state+'</strong>'+
  '<div class="facts">'+metric('效率 ER20',fmt(m.er,3))+metric('波幅 ATR14',px(m.atr))+metric('重叠率',fmt(m.overlap*100,1)+'%')+'</div>'+
- '<p>末根开盘 '+dt(S.analysisTime).slice(0,16)+' · 近 40 根回归通道</p>'+frameBiases(m)+'</div>'+layerSummary(m)+zoneList(m);
+ '<p>末根开盘 '+dt(S.analysisTime).slice(0,16)+' · 近 40 根回归通道</p>'+frameBiases(m)+'</div>'+chartBiasPanel()+layerSummary(m)+zoneList(m);
  html+='<h3>结构事件 <small>确认棒开盘时间</small></h3>';
- const retests=S.ict.flips.filter(z=>ictEnabled(z)&&z.firstTouch!=null).map(z=>({
-  name:z.name+' 回测',index:z.firstTouch,up:z.up,price:z.up?z.top:z.bottom
+ const retests=[...S.ict.flips,...S.ict.unicorns].filter(z=>ictEnabled(z)&&z.firstTouch!=null).map(z=>({
+  name:(z.name==='Unicorn'?'独角兽':z.name)+' 回测',index:z.firstTouch,up:z.up,price:z.up?z.top:z.bottom
  }));
- for(const e of [...m.events,...retests].sort((a,b)=>b.index-a.index).slice(0,7)){
+ const unicorns=S.layers.unicorn?S.ict.unicorns.flatMap(z=>{
+  const price=z.up?z.top:z.bottom;
+  const events=[{name:'独角兽确认',index:z.index,up:z.up,price}];
+  if(z.ended!=null)events.push({name:'独角兽失效',index:z.ended,up:z.up,price:z.up?z.bottom:z.top});
+  return events
+ }):[];
+ for(const e of [...unicorns,...m.events,...retests].sort((a,b)=>b.index-a.index).slice(0,7)){
   html+='<div class="event"><span class="muted">'+dt(S.rows[S.eventOffset+e.index][0]).slice(5,16)+'</span><b class="'+(e.up?'up':'down')+'">'+(e.up?'↑ ':'↓ ')+e.name+'</b><span>'+px(e.price)+'</span></div>'
  }
  html+='<div class="section"><small>BOS 结构突破 · CHoCH 方向改变</small><p>主结构左右各 4 根，内部结构各 2 根。收盘越界至少 0.1 ATR，需同向实体或连续两次越界。FVG 过滤小缺口和弱动能。OB 需强位移和同向 FVG，无法确认真实委托。</p></div>';
@@ -535,7 +548,7 @@ async function similarHistory(){
  const target=norm(sample);
  if(!target){notify('样本收盘价没有波动');return}
  try{
-  const {rows}=await get('bars?tf='+tf+'&size=2000&until='+until);
+  const {rows}=S.review?await reviewCandles(tf,sample[0][0]):await get('bars?tf='+tf+'&size=2000&until='+until);
   if(S.page!=='analysis'||S.tf!==tf||$('modal').open)return;
   const matches=[],best=[];
   for(let i=19;i<rows.length;i++){

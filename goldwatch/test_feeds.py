@@ -35,6 +35,16 @@ class FeedTests(unittest.TestCase):
         self.assertFalse(feeds.order_book([level(2,100,1)]))
         self.assertFalse(feeds.order_book([level(1,99,1),level(2,100,1)]))
 
+    def test_cvd_prefix(self):
+        with tempfile.TemporaryDirectory() as td, patch.object(feeds, 'DB', Path(td)/'test.sqlite'):
+            feeds.setup()
+            ticks = [dict(time_msc=t*1000, bid=p, ask=p+1)
+                     for t,p in [(57598,95),(57599,98),(57600,99),(57601,100),(57602,99),(57660,98)]]
+            feeds.write_market(57660, None, ticks, 0)
+            self.assertEqual(feeds.cvd_prefix(57600), dict(total=0, first=None))
+            self.assertEqual(feeds.cvd_prefix(57602), dict(total=2, first=57600))
+            self.assertEqual(feeds.cvd_prefix(57661)['total'], 1)
+
     def test_footprint_history(self):
         with tempfile.TemporaryDirectory() as td, patch.object(feeds, 'DB', Path(td)/'test.sqlite'):
             feeds.setup()
@@ -42,7 +52,7 @@ class FeedTests(unittest.TestCase):
                      for t,p in [(59,98),(60,99),(61,100),(61,99),(62,99),(120,110)]]
             feeds.write_market(60, [[[101,1]],[[99,1]]], ticks, 0)
             bars = feeds.footprint_history(120, 60, 1)
-            self.assertEqual(bars, [dict(time=60, open=99, high=100, low=99, close=99,
+            self.assertEqual(bars, [dict(time=60, open=99, high=100, low=99, close=99,net=1,minDelta=0,maxDelta=2,
                                          rows=[[99,1,1,1],[100,0,0,1]])])
             page = feeds.footprint_history(120, 60, 1, depth=True)
             self.assertEqual(page, dict(bars=bars, depth=[[60, [[[101,1]],[[99,1]]]]]))
@@ -72,6 +82,9 @@ class FeedTests(unittest.TestCase):
             self.assertEqual(sum(r[2] for r in past['bins']),2)
             self.assertEqual(len(feeds.micro(101,100)['seconds']),1)
             feeds.write_market(700000,[],None,0,True)
+            self.assertFalse(feeds.micro(101,0)['depth'])
+            self.assertTrue(feeds.micro(101,0)['tape'])
+            feeds.write_market(31*86400,[],None,0,True)
             self.assertFalse(feeds.micro(101,0)['tape'])
 
 

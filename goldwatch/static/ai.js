@@ -1,64 +1,160 @@
 'use strict';
-const ai={view:'',config:null,job:{},full:false,busy:false};
+const ai={mode:'pa',view:'',config:null,job:{},full:false,busy:false};
 const modelDialog=$('modelDialog');
 const aiTime=j=>dt(j.stamp-j.offset).slice(0,16);
-const aiName=j=>j.source==='archive'?'历史回放':'MT5 快照';
-const aiAnchor=j=>'XAUUSD · '+j.tf+' · '+aiName(j)+' · '+aiTime(j)+' 开盘 · 收 '+px(j.close);
-function aiTarget(){
- const a=PA.data?.selected?.summary;
- if(!a)return null;
- return {tf:a.tf,stamp:a.stamp,source:PA.data.source,offset:PA.offset,close:a.close}
+const aiName=j=>j.source==='mt5'?'MT5 快照':j.source==='replay'?'历史回放':'历史文件';
+const aiDock=$('aiDock');
+function aiChart(){
+ if(window.chartState)return window.chartState;
+ return document.querySelector('#stage .chartWindow.focused:not([hidden]) .chartFrame')?.contentWindow.chartState
+}
+// Use the selected chart's right edge, excluding the live or partial replay bar.
+function aiSnapshot(){
+ const state=aiChart();
+ if(!state||!['gold','analysis','pa'].includes(state.page))
+  return {message:'请选中综合看盘、结构分析或 PA 诊断中的黄金图表。'};
+ if(state.customMinutes)return {state,message:'模型分析仅支持原生周期，请先切换图表周期。'};
+ const {tf,rows,review,gold,pan}=state;
+ if((review||0)!==(reviewHost()?.time||0)||review&&state.reviewLoadedAt!==review)
+  return {state,message:state.reviewMessage||'正在同步回放时间…'};
+ const mt=!review&&!!gold.rows?.length,offset=mt?state.offset||0:0;
+ const forming=review?!!state.forming:mt;
+ const end=Math.min(rows.length-clamp(pan,0,Math.max(0,rows.length-15)),rows.length-Number(forming));
+ if(end<40)return {state,message:rows.length?'当前截止点不足 40 根已收盘 K 线。':'正在读取黄金行情…'};
+ const row=rows[end-1],source=review?'replay':mt?'mt5':'archive';
+ const target={tf,stamp:row[0]+offset,offset,source,close:row[4]};
+ return {state,end,target,key:[state.page,tf,source,offset,...row.slice(0,5),Math.min(end,1500),!!pan,!!state.full,!!state.online,!!gold.live].join('/')}
+}
+function aiTarget(){return aiSnapshot().target}
+function syncAIDock(force=false){
+ if(aiDock.hidden)return;
+ const {state,target,key,message}=aiSnapshot();
+ const changed=ai.chart!==state||ai.page!==state?.page;
+ if(ai.auto&&(changed||ai.auto.tf!==target?.tf||target?.source!=='mt5'))stopAutoAI();
+ const signature=key||message;
+ if(!force&&!changed&&ai.signature===signature){if(ai.auto)autoAnalyze();return}
+ ai.chart=state;ai.page=state?.page;ai.signature=signature;
+ const source=$('aiSource');
+ if(!target){
+  source.textContent=message;
+  $('aiBar').innerHTML='<button class="kbLink" data-ai="knowledge">'+researchIcon('book')+'ICT 专项问答'+researchIcon('arrow')+'</button>';
+  return
+ }
+ const page={gold:'综合看盘',analysis:'结构分析',pa:'PA 诊断'}[state.page];
+ source.innerHTML='<div><b>XAUUSD · '+target.tf+'</b><span>'+page+' · '+aiName(target)+'</span></div>'+
+  '<div><time>'+aiTime(target)+' 开盘</time><span>收 '+px(target.close)+'</span></div>';
+ aiLabel();autoAnalyze()
+}
+function setAIDock(open){
+ if(pane||open===!aiDock.hidden)return;
+ aiDock.hidden=!open;
+ document.body.classList.toggle('aiDocked',open);
+ $('aiToggle').setAttribute('aria-expanded',String(open));
+ $('aiToggle').title=open?'关闭右侧 AI 分析窗口':'打开右侧 AI 分析窗口';
+ clearInterval(ai.syncTimer);
+ if(!open){
+  stopAutoAI();ai.chart=null;
+  if(location.hash==='#ai')history.replaceState(null,'',location.pathname+location.search);
+  $('aiToggle').focus({preventScroll:true});return
+ }
+ syncAIDock(true);
+ ai.syncTimer=setInterval(syncAIDock,250);
+ $('aiClose').focus({preventScroll:true})
+}
+function setupAIDock(){
+ $('aiToggle').onclick=()=>setAIDock(aiDock.hidden);
+ $('aiClose').onclick=()=>setAIDock(false);
+ aiDock.onclick=aiClick;
+ aiDock.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();setAIDock(false)}
+ });
+ const resize=$('aiResize');
+ function size(width){
+  const max=Math.max(320,Math.min(680,innerWidth-460));
+  const value=clamp(Math.round(width),320,max);
+  document.body.style.setProperty('--aiWidth',value+'px');
+  resize.setAttribute('aria-valuemin',320);resize.setAttribute('aria-valuemax',max);
+  resize.setAttribute('aria-valuenow',value)
+ }
+ const fit=()=>size(ai.width??innerWidth*.29);
+ fit();addEventListener('resize',fit);
+ resize.onpointerdown=e=>{
+  if(e.button!==0)return;
+  const x=e.clientX,w=aiDock.offsetWidth;
+  resize.setPointerCapture(e.pointerId);
+  resize.onpointermove=ev=>size(ai.width=w+x-ev.clientX);
+  resize.onlostpointercapture=()=>{resize.onpointermove=null}
+ };
+ resize.ondblclick=()=>{ai.width=null;fit()};
+ resize.onkeydown=e=>{
+  if(['ArrowLeft','ArrowRight'].includes(e.key)){
+   e.preventDefault();size(ai.width=aiDock.offsetWidth+(e.key==='ArrowLeft'?16:-16))
+  }
+ };
+ addEventListener('hashchange',()=>{
+  if(location.hash==='#ai')setAIDock(true);
+  if(location.hash==='#ict-qa'&&!modelDialog.open)knowledgeDialog()
+ });
+ if(location.hash==='#ai')setAIDock(true)
 }
 function aiSame(j){
  const a=aiTarget();
- return a&&j&&a.tf===j.tf&&a.source===j.source&&a.stamp===j.stamp&&a.close===j.close
+ return a&&j&&(j.mode||'pa')===ai.mode&&a.tf===j.tf&&a.source===j.source&&a.stamp===j.stamp&&a.close===j.close
 }
 function stopAutoAI(){
  ai.auto=null;
  if($('aiAuto'))$('aiAuto').checked=false
 }
 function liveAI(){
- return S.page==='pa'&&!S.pan&&!S.full&&onlineGold()&&aiTarget()?.source==='mt5'&&!document.hidden
+ const {state,target}=aiSnapshot();
+ return !aiDock.hidden&&target?.source==='mt5'&&!state.pan&&!state.full&&state.online&&state.gold.live&&!document.hidden
 }
 function aiLabel(){
  const panel=$('aiBar'),c=ai.config,j=ai.job;
- if(!panel||!aiTarget())return;
+ if(aiDock.hidden||!panel||!aiTarget())return;
  if(!c){
   panel.innerHTML='<h3>大模型分析<button data-ai="retry">重新读取设置</button></h3>';
   return
  }
  const running=j.status==='running',disabled=running||ai.busy?'disabled':'';
  const same=aiSame(j),ready=c.configured;
- const action=ready?(same&&j.second?'重新分析 · 付费':'开始付费分析'):'设置模型密钥';
+ const action=ready?(same&&(j.second||j.ict)?'重新分析 · 付费':'开始付费分析'):'设置模型密钥';
  const auto=liveAI()||ai.auto;
  const draft=$('aiQuestion')?.dataset.run===j.id?$('aiQuestion')?.value:'';
  const report=j.id?aiReport():'';
- panel.innerHTML='<h3>大模型分析<button class="gold" data-ai="config" '+disabled+'>API 设置</button></h3>'+
-  '<div class="aiControls"><div class="aiMeta">'+safe(c.name)+' · '+safe(c.model)+'</div>'+
-  '<div class="aiActions">'+(ready?'<select id="aiFull" aria-label="参考资料" '+(ai.auto?'disabled':disabled)+'><option value="0">精简资料</option><option value="1" '+(ai.full?'selected':'')+'>扩展 · 费用较高</option></select>':'')+
+ panel.innerHTML=
+  '<div class="aiControls"><div class="researchModes" role="group" aria-label="分析方式">'+
+  Object.entries(researchModes).map(([mode,name])=>'<button data-ai="mode" data-mode="'+mode+'" aria-pressed="'+(mode===ai.mode)+'" '+disabled+'>'+name+'</button>').join('')+'</div>'+
+  '<button class="kbLink" data-ai="knowledge">'+researchIcon('book')+'ICT 专项问答'+space+'<small>免费检索</small>'+researchIcon('arrow')+'</button>'+
+  ictPreview()+'<div class="aiMeta aiModelLine"><span>'+safe(c.name)+' · '+safe(c.model)+'</span>'+(ready?'<small>最多 '+researchCost[ai.mode]+' 次请求</small>':'')+'</div>'+
+  '<div class="aiActions">'+(ready&&ai.mode!=='ict'?'<select id="aiFull" aria-label="参考资料" '+(ai.auto?'disabled':disabled)+'><option value="0">精简资料</option><option value="1" '+(ai.full?'selected':'')+'>扩展 · 费用较高</option></select>':'')+
   '<button class="on" data-ai="'+(ready?'analyze':'config')+'" '+(ai.auto?'disabled':disabled)+'>'+(running?'分析中…':action)+'</button></div>'+
   (ready&&auto?'<label class="aiAuto"><input type="checkbox" id="aiAuto" '+(ai.auto?'checked':disabled)+'>收盘自动分析 · 按次付费</label>':'')+
-  (ready?'<small>每份最多 2 次请求'+(auto?'。开启自动后立即分析当前快照，之后每根新收盘更新':'')+'。新分析替换上次结果。</small>'+
-  '<details><summary>发送内容与接口</summary>40 根已收盘 K 线、六周期摘要和参考资料发送至 '+safe(c.base)+'。不含账户和持仓。</details>':'')+
+  (ready?(auto?'<small>开启后立即检查当前快照，之后每根新收盘更新。</small>':'')+
+  (j.id&&!running?'<small class="aiReplace">新分析将替换上次报告和追问。</small>':'')+
+  '<details class="aiDisclosure"><summary>发送内容与接口</summary>40 根已收盘 K 线、'+(ai.mode==='ict'?'': 'PA 六周期摘要与资料、')+(ai.mode==='pa'?'':'ICT 主结构和概念摘录、')+'所选周期及收盘价发送至 '+safe(c.base)+'。不含账户和持仓。</details>':'')+
   '<div id="aiInlineError" class="down" role="alert">'+safe(ai.error||'')+'</div></div>'+
-  (j.id&&!same&&!running?'<details class="aiPrevious"><summary>上次分析 · '+safe(j.tf)+' · '+aiTime(j)+'（非当前快照）</summary>'+report+'</details>':report);
+  (j.id&&!same&&!running?'<details class="aiPrevious"><summary>上次分析 · '+researchModes[j.mode||'pa']+' · '+safe(j.tf)+' · '+aiTime(j)+'（其他快照或模式）</summary>'+report+'</details>':report);
+ const modes=panel.querySelector('.researchModes');
+ modes.onkeydown=e=>{
+  if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+  const buttons=[...modes.querySelectorAll('button')],i=buttons.indexOf(e.target);
+  const target=e.key==='Home'?0:e.key==='End'?buttons.length-1:(i+(e.key==='ArrowRight'?1:-1)+buttons.length)%buttons.length;
+  e.preventDefault();buttons[target].focus()
+ };
  if(draft&&$('aiQuestion'))$('aiQuestion').value=draft;
  if($('aiFull'))$('aiFull').onchange=e=>{ai.full=e.target.value==='1'};
  if($('aiAuto'))$('aiAuto').onchange=e=>{
   if(e.target.checked&&liveAI()){
-   ai.auto={tf:S.tf,last:aiSame(ai.job)?ai.job.stamp:0};
+   ai.auto={tf:aiTarget().tf,last:aiSame(ai.job)?ai.job.stamp:0};
    ai.error=''
   }else stopAutoAI();
   aiLabel();autoAnalyze()
  }
 }
-function bindAI(){
- $('aiBar').onclick=aiClick;
- aiLabel();autoAnalyze()
-}
 function autoAnalyze(){
  const a=ai.auto,t=aiTarget();
- if(!a||!t||!liveAI()||a.tf!==t.tf||ai.busy||ai.job.status==='running'||modelDialog.open)return;
+ if(!a||!t||aiChart()!==ai.chart||aiSnapshot().key!==ai.signature||!liveAI()||a.tf!==t.tf||ai.busy||ai.job.status==='running'||modelDialog.open)return;
  if(t.stamp<=a.last)return;
  a.last=t.stamp;
  if(!aiSame(ai.job))runAI('analyze')
@@ -67,7 +163,10 @@ async function runAI(op){
  if(ai.busy||ai.job.status==='running')return;
  const target=aiTarget(),c=ai.config;
  if(!target||!c?.configured)return;
- if(S.page==='replay'&&S.timer){stop();controls()}
+ if(op==='analyze'&&(aiChart()!==ai.chart||aiSnapshot().key!==ai.signature)){
+  stopAutoAI();ai.error='图表已更新，请核对后重新分析。';syncAIDock(true);return
+ }
+ if(reviewHost()?.time)reviewHost().pause()
  let payload;
  if(op==='follow'){
   const question=$('aiQuestion').value.trim();
@@ -75,7 +174,12 @@ async function runAI(op){
   payload={action:op,run:ai.job.id,question};
   stopAutoAI()
  }else{
-  payload={...target,action:op,provider:c.provider,model:c.model,base:c.base,full:!!ai.full}
+  payload={...target,mode:ai.mode,action:op,provider:c.provider,model:c.model,base:c.base,full:!!ai.full};
+  if(ai.mode!=='pa'){
+   if(!ai.ictReady){stopAutoAI();ai.error='请重启金衡服务并刷新页面以启用 ICT。';aiLabel();return}
+   try{payload.structure=currentStructure(target)}
+   catch(e){stopAutoAI();ai.error=e.message;aiLabel();return}
+  }
  }
  ai.busy=true;ai.error='';ai.gen++;aiLabel();
  try{
@@ -92,7 +196,7 @@ function aiError(e){
 }
 async function aiPost(path,body){
  const r=await fetch('/api/ai/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-Goldwatch':'pa'},
-  body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
+  body:JSON.stringify(body),signal:AbortSignal.timeout(body.explain?205000:30000)});
  const data=await r.json();
  if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'请求失败，请检查模型设置。');
  return data
@@ -105,7 +209,7 @@ function aiShell(title,html){
 function settingsShell(html){
  const tab=(id,text)=>'<button data-ai="'+id+'" aria-pressed="'+(ai.view===id)+'">'+text+'</button>';
  aiShell('设置','<div class="settingsTabs" role="group" aria-label="设置分类">'+
-  tab('display','显示与数据源')+tab('config','模型 API 设置')+'</div>'+html)
+  tab('display','显示与数据源')+tab('config','模型 API 设置')+tab('knowledge','ICT 问答')+'</div>'+html)
 }
 async function refreshAI(){
  clearTimeout(ai.timer);
@@ -115,7 +219,7 @@ async function refreshAI(){
   if(gen!==ai.gen)return;
   const c=data.config;
   if(ai.auto&&(data.job.status==='error'||!c.configured||['provider','model','base'].some(k=>c[k]!==ai.config[k])))stopAutoAI();
-  ai.config=c;ai.job=data.job;aiLabel();autoAnalyze()
+  ai.ictReady=data.ict===true;ai.config=c;ai.job=data.job;aiLabel();autoAnalyze()
  }catch(e){
   stopAutoAI();ai.error='模型状态暂不可用，请检查本机服务。';aiLabel();
   if(modelDialog.open)aiError(Error('模型状态暂不可用，请检查本机服务。'))
@@ -162,7 +266,7 @@ function aiSettings(c){
  providerFields()
 }
 async function showAI(view){
- if(view!=='display'&&S.page==='replay'&&S.timer){stop();controls()}
+ if(view!=='display'&&reviewHost()?.time)reviewHost().pause()
  if(view==='config'&&(ai.busy||ai.job.status==='running')){
   aiError(Error('请等当前模型请求完成后再修改设置。'));return
  }
@@ -181,27 +285,30 @@ function aiReport(){
  if(!j.id)return '';
  const items=list=>'<ul>'+list.map(s=>'<li>'+safe(s)+'</li>').join('')+'</ul>';
  const forecast=(label,p)=>'<div class="aiLine"><b>'+label+'</b><b class="'+paTone(p.direction)+'">'+paDir[p.direction]+'</b><span>'+safe(p.reasoning)+'</span></div>';
- let body='<p class="aiAnchor">'+aiAnchor(j)+'</p>'+
- (aiSame(j)?'':'<p class="gold">当前图表已变化。以下分析和追问均锁定在上方快照。</p>')+
- '<div class="flex"><b>'+safe(ai.config.providers[j.provider]?.name||j.provider)+' · '+safe(j.model)+'</b>'+space+'<small>'+j.requests+' 次请求 · '+(j.tokens?fmt(j.tokens,0)+' tokens':'暂无用量')+'</small></div>'+
- '<p>原始 K1　开 '+px(j.latest[0])+'　高 '+px(j.latest[1])+'　低 '+px(j.latest[2])+'　收 '+px(j.latest[3])+'</p>';
+ let body='<div class="aiAnchor"><b>'+researchModes[j.mode||'pa']+'</b><span>'+safe(j.tf)+' · '+aiName(j)+'</span></div>'+
+ '<div class="aiMeta">XAUUSD · '+aiTime(j)+' 开盘 · 收 '+px(j.close)+'</div>'+
+ (aiSame(j)?'':'<p class="gold">当前图表或分析模式已变化。以下分析和追问均锁定在上方快照。</p>')+
+ '<details class="aiReceipt"><summary>快照明细 · '+j.requests+' 次请求 · '+(j.tokens?fmt(j.tokens,0)+' tokens':'暂无用量')+'</summary>'+
+ '<b>'+safe(ai.config.providers[j.provider]?.name||j.provider)+' · '+safe(j.model)+'</b>'+
+ '<p>原始 K1　开 '+px(j.latest[0])+'　高 '+px(j.latest[1])+'　低 '+px(j.latest[2])+'　收 '+px(j.latest[3])+'</p></details>';
  if(running)body+='<div class="aiWait">'+safe(j.phase)+'　·　正在读取模型结果</div>';
  if(j.error)body+='<p class="down">'+safe(j.error)+'</p>';
+ if(j.structure)body+=ictReport(j,items);
  if(a){
-  body+='<h4>01　市场诊断　'+safe(j.state)+' · '+paDir[a.direction]+'</h4><p>规则状态 '+safe(j.rule)+'　·　'+({proceed:'可继续评估',wait:'等待确认',unknown:'依据不足'})[a.gate_result]+'</p>'+
+  body+='<h4>PA 01　市场诊断　'+safe(j.state)+' · '+paDir[a.direction]+'</h4><p>规则状态 '+safe(j.rule)+'　·　'+({proceed:'可继续评估',wait:'等待确认',unknown:'依据不足'})[a.gate_result]+'</p>'+
    items(a.key_signals)+'<p>'+safe(a.htf_context)+'</p><p class="gold">'+safe(a.risk_warning)+'</p>'+
    '<details><summary>策略路由 · '+j.routes.length+' 份资料 · '+(j.full?'扩展':'精简')+'</summary>'+items(j.routes)+'</details>'
  }
  if(b){
   const d=b.decision;
-  body+='<h4>02　情景分析</h4><p>'+safe(d.reasoning)+'</p>'+items(d.watch_points)+
+  body+='<h4>PA 02　情景分析</h4><p>'+safe(d.reasoning)+'</p>'+items(d.watch_points)+
    forecast('下一根',b.next_bar_prediction)+forecast('后续结构',b.next_cycle_prediction)+
    '<p><b>失效条件　</b>'+safe(d.invalidation)+'</p><p><b>风险　</b>'+safe(d.risk_assessment)+'</p>'
  }
  if(j.unmatched?.length)body+='<p class="gold">以下数值未在快照原价中直接匹配，可能是推演值，请核对　'+j.unmatched.map(px).join('、')+'</p>';
- if(a)body+='<p>模型可能误读价位或时间。请以原始 K 线为准，方向描述不代表胜率。</p>';
+ if(a||j.ict)body+='<p>模型可能误读价位或时间。请以原始 K 线为准，方向描述不代表胜率。</p>';
  for(const pair of j.chat)body+='<h4>追问　'+safe(pair.q)+'</h4><p>'+safe(pair.a)+'</p>';
- if(!running&&b)body+='<div class="flex"><input id="aiQuestion" data-run="'+safe(j.id)+'" maxlength="600" autocomplete="off" placeholder="追问这份快照，例如哪些信号互相矛盾？"><button class="on" data-ai="follow">付费追问 · 1 次</button></div>';
+ if(!running&&(b||j.ict))body+='<div class="flex"><input id="aiQuestion" data-run="'+safe(j.id)+'" maxlength="600" autocomplete="off" placeholder="追问这份快照，例如哪些信号互相矛盾？"><button class="on" data-ai="follow">付费追问 · 1 次</button></div>';
  return '<div class="aiReport">'+body+'</div>'
 }
 async function aiClick(e){
@@ -209,6 +316,14 @@ async function aiClick(e){
  const op=b.dataset.ai;
  if(op==='close'){modelDialog.close();return}
  if(ai.busy)return;
+ if(op==='knowledge'){knowledgeDialog(b.dataset.term);return}
+ if(op==='mode'){
+  if(b.dataset.mode!==ai.mode){
+   stopAutoAI();ai.mode=b.dataset.mode;ai.error='';aiLabel();
+   document.querySelector('#aiBar [aria-pressed="true"]')?.focus({preventScroll:true})
+  }
+  return
+ }
  if(op==='retry'){refreshAI();return}
  if(op==='analyze'||op==='follow'){runAI(op);return}
  if(op==='display'||op==='config'){
@@ -247,5 +362,11 @@ async function aiClick(e){
 };
 modelDialog.onclick=aiClick;
 modelDialog.onclose=()=>{modelDialog.replaceChildren();ai.view=''};
-refreshAI().then(()=>{if(['#deepseek','#models'].includes(location.hash)&&ai.config&&!modelDialog.open)showAI('config')});
-if($('aiBar'))bindAI();
+if(!pane){
+ setupAIDock();
+ refreshAI().then(()=>{
+  if(modelDialog.open)return;
+  if(location.hash==='#ict-qa')knowledgeDialog();
+  else if(['#deepseek','#models'].includes(location.hash)&&ai.config)showAI('config')
+ })
+}

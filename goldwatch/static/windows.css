@@ -14,6 +14,21 @@ body.desktop{display:grid;height:100dvh;min-height:0;overflow:hidden;grid-templa
 .desktop #nav button{flex:none;font-size:14px;padding:0 9px}
 #windowTools{display:flex;align-items:center;border-left:1px solid var(--line);padding-left:7px;font-size:13px}
 #windowTools button{padding:6px 8px;color:var(--gold)}
+#windowTools{flex-shrink:0}
+#windowTools button[aria-pressed=false]{color:var(--weak)}
+#windowTools button[aria-pressed=true]{background:#302719;box-shadow:inset 0 0 0 1px #604c2c}
+.chartMenu{position:fixed;inset:auto;margin:0;width:212px;background:var(--panel);border:1px solid #3a495b;color:#e9eef5;border-radius:8px;padding:10px;box-shadow:0 12px 32px #0005;font-size:13px}
+.chartMenu strong,.chartMenu small{display:block;padding:4px 6px;line-height:1.65}
+.chartMenu strong{color:var(--gold)}
+.chartMenu button{justify-content:flex-start;width:100%;padding:8px}
+.drawGrid{display:grid;grid-template-columns:1fr 1fr;padding:4px 0;border-bottom:1px solid var(--line)}
+.chartMenu button:hover:enabled{background:#273442;color:var(--gold)}
+#returnLatest:not([hidden]){position:absolute;right:80px;bottom:32px;background:#182434;color:var(--gold);border:1px solid #806638;box-shadow:0 2px 8px #0003;font-size:12px}
+#returnLatest:hover{background:#304155}
+#returnLatest[hidden]{display:none}
+.desktop #nav{flex-shrink:0}
+@media(max-width:1080px){.desktop #windowTools button{padding:5px}.desktop>header{gap:4px;padding:0 7px}.desktop .brand{display:none}}
+@media(max-width:1260px){.desktop .bj,.desktop #clock{display:none}.desktop #nav button{padding:0 5px}.desktop .brand{padding-right:8px}}
 #stage{position:relative;overflow:hidden;min-height:0}
 #emptyWindow{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid var(--line)}
 .chartWindow{position:absolute;display:grid;grid-template-rows:30px minmax(0,1fr);border:1px solid var(--line);background:var(--bg)}
@@ -63,3 +78,21 @@ body.inWindow{height:100dvh;min-height:0;display:grid;grid-template-rows:minmax(
  .desktop>header{gap:2px}
  .desktop #nav{flex:1}
 }
+
+body.desktop.timelineOpen{grid-template-rows:50px 44px minmax(0,1fr) 34px 28px}
+body.timelineOpen:not(.desktop){grid-template-rows:50px 44px minmax(0,1fr) 28px}
+#replayMode{flex:none;color:var(--gold);border:1px solid #604c2c}
+#timeline:not([hidden]){display:flex;gap:8px;align-items:center;padding:0 12px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin;background:#101720;border-bottom:1px solid #604c2c;font-size:13px}
+#timeline>*{flex:none}
+#timeline strong,#timeline time,#replayExit{color:var(--gold)}
+#timeline time{font:13px Consolas,monospace;padding:0 8px}
+#timeline button{padding:5px 9px}
+#timeline #replayGo,#timeline #replayPlay:not(:disabled),#replayMode[aria-expanded=true]{background:var(--gold);color:#15100a}
+#timeline #replayExit{margin-left:auto;border:1px solid #604c2c}
+#timeline button:disabled{opacity:.45}
+.chartWindow.blockedFrame iframe{visibility:hidden}
+.chartWindow.blockedFrame:after{content:attr(data-message);position:absolute;inset:32px 0 0;display:grid;place-items:center;color:var(--weak)}
+body.replaying #nav [data-v=brief]{opacity:.45}
+body.replaying #work [data-c=latest]{display:none}
+body.replaying #clock,body.replaying .bj{display:none}
+@media(max-width:950px){#timeline{min-height:44px}body:not(.desktop)>header{overflow-x:auto}body:not(.desktop) #nav{flex-shrink:0}}

@@ -9,12 +9,20 @@ header select,header input{font-size:14px;padding:7px 10px}#symbol{width:132px}
 #info{padding:16px;line-height:1.8}#priceNow{font:600 26px var(--num);margin:10px 0}
 #state{color:var(--gold)}#paResult{border-block:1px solid var(--line);padding:16px 0;margin:15px 0}
 #hint{width:90%;text-align:center}footer{overflow:auto}#price{touch-action:none}
+header{gap:10px}header input{accent-color:var(--gold)}
+#marketName{font-size:13px}#tools{scrollbar-width:thin}
+.stackSide #info{display:flex;gap:6px 16px;align-items:center;flex-wrap:wrap;padding:9px 14px}
+.stackSide #priceNow{margin:0;font-size:18px}
+.stackSide #paResult{border:0;margin:0;padding:0;color:var(--weak)}
+.stackSide #info p{display:none}
+@media(max-width:620px){header small,footer span:last-child{display:none}header{gap:5px}}
 </style><link rel="stylesheet" href="panels.css?v=1">
 </head>
 <body class="analysis">
-<header><strong class="gold">金衡 · 多市场</strong><button id="load" class="on">获取行情</button>
-<label><input type="checkbox" id="auto"> 30 秒刷新</label>
-<span class="push"></span><small>只读行情 · 北京时间</small> <button id="settings" class="icon" title="设置 · 显示与数据源" aria-label="设置" aria-haspopup="dialog">⚙</button>
+<header><button id="settings" class="on" title="切换市场和品种" aria-haspopup="dialog">切换品种 ▾</button>
+<strong id="marketName" class="gold">金衡 · 多市场</strong><span class="push"></span>
+<button id="load">刷新</button><label><input type="checkbox" id="auto" checked> 30 秒刷新</label>
+<small>北京时间</small>
 </header><dialog id="feedDialog"><div class="flex"><h3>显示与数据源</h3><span class="push"></span><button id="closeFeed">关闭</button></div><form id="marketSettings"></form></dialog>
 <main><section id="work"><div id="tools"></div>
 <div id="chart"><canvas id="price"></canvas><div id="tip" hidden></div><div id="hint"></div></div>
@@ -23,7 +31,7 @@ header select,header input{font-size:14px;padding:7px 10px}#symbol{width:132px}
 <section id="insights"><div id="info">
 <b id="identity"></b><div id="priceNow">—</div><small id="stamp"></small>
 <div id="paResult"></div>
-<p class="muted">右上角设置可切换数据源和品种。期货连续合约可能换月，公开报价可能延迟。TradingView 匿名连接受网络和授权限制。</p>
+<p class="muted">价格取自末根 K 线的收盘价。公开行情可能延迟，期货主连可能换月。时间按北京时间显示。</p>
 </div></section></main>
 <footer><span id="state"></span><span class="push"></span>PA_Agent · 单周期本地诊断</footer>
 <div id="smcMenu" hidden></div>

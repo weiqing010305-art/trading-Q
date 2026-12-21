@@ -9,6 +9,7 @@ import time
 
 import pa_bridge
 import model_api
+import ict_knowledge as kb
 from model_api import ModelError
 from pa_agent.ai.router import route_strategy_files
 from pa_agent.ai.pattern_routing import STAGE1_PATTERN_BRIEFS_BLOCK
@@ -133,6 +134,37 @@ def prompt(stage,context,full,first=None,routes=None):
     return messages,schema
 
 
+ICT = obj(direction=DIRECTION, reasoning=TEXT, evidence=LIST, watch_points=LIST,
+          invalidation=TEXT, risk=TEXT)
+
+
+def ict_snapshot(context, structure):
+    data = {k:context[k] for k in ('symbol','source','tf','last_open_epoch','close','OHLC','ATR14')}
+    data['structure'] = structure
+    return data
+
+
+def ict_prompt(context, cards):
+    task = ('独立按 ICT/SMC 分析当前周期近端方向。只使用金衡已确认主结构，bias 1/-1/0 是多/空/未定，'
+            'age 为距末根收盘的棒数，up 为结构方向。levels 仅表示可能的流动性位置。'
+            '概念卡供解释，具体识别以快照为准。禁止将缺失区域、机构意图或未确认反转说成事实。'
+            'evidence 引用实际事件、区域或 K 线，watch_points 给出等待条件，invalidation 给出失效条件，'
+            'risk 写反证，证据不足方向填 neutral。各项用中文，少于100字。')
+    return [dict(role='system',content=RULES), dict(role='user',content=task+
+            '\nOpenMobius 概念卡\n'+compact(kb.references(cards))+
+            '\n金衡已收盘快照\n'+compact(context)+'\nJSON Schema\n'+compact(ICT))], ICT
+
+
+def cross_check(first, second, ict):
+    pa, other = first['direction'], ict['direction']
+    verdict = ('方向未决' if 'neutral' in (pa, other) else
+               '方向一致' if pa == other else '方向分歧')
+    d = second['decision']
+    return dict(verdict=verdict, pa=pa, ict=other, gate=first['gate_result'],
+                watch=dict(pa=d['watch_points'],ict=ict['watch_points']),
+                invalidation=dict(pa=d['invalidation'],ict=ict['invalidation']))
+
+
 class Analysis:
     def __init__(self):
         self.lock=threading.RLock()
@@ -147,13 +179,13 @@ class Analysis:
         with self.lock:
             self.view.update(updates)
 
-    def start(self,report,offset,provider,full,model,question='',run='',base=None):
+    def start(self,report,offset,provider,full,model,question='',run='',base=None,mode='pa',structure=None):
         with self.lock:
             if self.view['status']=='running':
                 raise ModelError('已有分析进行中，不会重复请求。')
             if self.view.get('id')!=run and question:
                 raise ModelError('分析已切换，请重新打开当前结果。')
-            if question and not self.view.get('second'):
+            if question and not (self.view.get('second') or self.view.get('ict')):
                 raise ModelError('请先完成两阶段分析。')
             if question:
                 provider=self.view['provider']
@@ -166,8 +198,16 @@ class Analysis:
             if not question:
                 if not report or not report['selected']:
                     raise ModelError('快照已失效或可用数据不足。')
-                self.context=snapshot(report,offset)
-                self.view=dict(id=secrets.token_hex(12),provider=provider,base=spec[0],model=actual,full=full,
+                if mode not in ('pa','ict','dual'):
+                    raise ModelError('未知分析模式。')
+                context=snapshot(report,offset)
+                extra={}
+                if mode!='pa':
+                    facts=kb.structure(structure,context)
+                    cards=kb.relevant(facts)
+                    extra=dict(structure=facts, references=[dict(name=c['name'],id=c['id']) for c in cards])
+                self.context=context
+                self.view=dict(mode=mode,**extra,id=secrets.token_hex(12),provider=provider,base=spec[0],model=actual,full=full,
                     tf=self.context['tf'],source=report['source'],stamp=report['stamp'],offset=offset,
                     latest=self.context['OHLC']['K1'],rule=report['selected']['summary']['state'],
                     close=self.context['close'],created=int(time.time()),tokens=0,requests=0,chat=[])
@@ -186,7 +226,12 @@ class Analysis:
             with model_api.transport(v['provider'],spec) as complete:
                 if question:
                     self.update(phase='正在回答追问')
-                    facts=compact(dict(snapshot=self.context,first=v['first'],second=v['second']))
+                    snapshot_data=(ict_snapshot(self.context,v['structure']) if v['mode']=='ict' else self.context)
+                    facts=compact(dict(snapshot=snapshot_data,**{k:v[k] for k in
+                        ('first','second','structure','ict','cross') if k in v}))
+                    if v['mode']!='pa':
+                        cards=kb.search(question) or [kb.corpus()[r['id']] for r in v['references']]
+                        facts+='\nICT 概念卡\n'+compact(kb.references(cards))
                     messages=[dict(role='system',content=RULES.split('按指定 JSON')[0]+'用中文简短回答。'),
                               dict(role='user',content='固定快照与已有诊断\n'+facts)]
                     for turn in v['chat'][-3:]:
@@ -194,15 +239,29 @@ class Analysis:
                     messages.append(dict(role='user',content=question))
                     answer=ask(messages)
                     self.update(chat=(v['chat']+[dict(q=question,a=answer)])[-12:])
-                else:
-                    self.update(phase='1 / 2 · 市场诊断')
+                elif v['mode'] in ('pa','dual'):
+                    total=3 if v['mode']=='dual' else 2
+                    self.update(phase=f'1 / {total} · PA 市场诊断')
                     first=ask(*prompt(1,self.context,v['full']))
                     routes=route_strategy_files(first)
-                    self.update(first=first,routes=routes,phase='2 / 2 · 策略与情景分析',
+                    self.update(first=first,routes=routes,phase=f'2 / {total} · PA 策略与情景分析',
                                 state=pa_bridge.CYCLE_POSITION_ZH[first['cycle_position']],
                                 unmatched=check_prices(self.context,first))
                     second=ask(*prompt(2,self.context,v['full'],first,routes))
                     self.update(second=second,unmatched=check_prices(self.context,[first,second]))
+                if not question and v['mode'] in ('ict','dual'):
+                    self.update(phase=('3 / 3' if v['mode']=='dual' else '1 / 1')+' · ICT 独立解盘')
+                    data=ict_snapshot(self.context,v['structure'])
+                    cards=[kb.corpus()[r['id']] for r in v['references']]
+                    ict=ask(*ict_prompt(data,cards))
+                    if not ict['evidence'] or not ict['watch_points']:
+                        raise ModelError('ICT 未提供证据或等待条件，已停止。')
+                    prices={r[k] for group in ('events','zones','levels') for r in v['structure'][group]
+                            for k in ('price','top','bottom') if k in r}
+                    prices.update(v['structure'].get('range',{}).values())
+                    missing=set(check_prices(self.context,ict))-{round(p,2) for p in prices if type(p) in (int,float)}
+                    cross=cross_check(v['first'],v['second'],ict) if v['mode']=='dual' else None
+                    self.update(ict=ict,cross=cross,unmatched=sorted(missing.union(v.get('unmatched',[]))))
             self.update(status='done',phase='分析完成')
         except ModelError as e:
             self.update(status='error',phase='分析停止',error=str(e))

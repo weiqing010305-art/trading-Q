@@ -35,7 +35,7 @@ function sectionBlocks(container){
   const cfg=state.blocks[key]??={};
   const content=document.createElement('div');
   content.className='blockContent';
-  while(head.nextElementSibling&&!head.nextElementSibling.matches('h3,#aiBar,.paSource')){
+  while(head.nextElementSibling&&!head.nextElementSibling.matches('h3,.paSource')){
    content.append(head.nextElementSibling)
   }
   head.classList.add('foldable');
@@ -65,11 +65,7 @@ function sectionBlocks(container){
 function watchSections(){
  for(const panel of [$('paPanel'),$('insights')]){
   if(!panel)continue;
-  const update=()=>{
-   sectionBlocks(panel);
-   const ai=$('aiBar');
-   if(ai)sectionBlocks(ai)
-  };
+  const update=()=>sectionBlocks(panel);
   new MutationObserver(update).observe(panel,{childList:true,subtree:true});
   update()
  }
@@ -80,7 +76,7 @@ function setupLayout(){
  const side=body.matches('.withPA,.analysis');
  const playback=body.classList.contains('keepPlayback');
  const panel=S.panel!=='none'&&!S.vol;
- const wide=()=>main.clientWidth>=690;
+ const wide=()=>main.clientWidth>=(S.page==='markets'?980:690);
  if(S.page==='brief'){work.applyLayout=null;for(const cls of ['splitSide','stackSide','onlySide','sideOff','mainOff'])body.classList.remove(cls);return}
  if(!document.querySelector('#sideDivider')){
   const sideBar=divider('vertical','调整侧栏宽度',()=>{
@@ -129,8 +125,8 @@ function setupLayout(){
   $('volumeDivider').hidden=!S.vol||S.volumeOnly;
   S.volumeFraction=state.volume||.16;
   $('volumeDivider').style.bottom='calc('+S.volumeFraction*100+'% + 24px)';
-  work.style.gridTemplateRows='42px '+(hideMain?'0px':'minmax(0,1fr)')+
-   (playback&&!full?' 40px':'')+(showSub?(hideMain?' minmax(0,1fr)':' clamp(60px,var(--subHeight),max(60px,100% - 175px))'):'');
+  work.style.gridTemplateRows='var(--plotToolbarHeight,42px) '+(hideMain?'0px':'minmax(0,1fr)')+
+   (typeof Lab==='undefined'?'':Lab.height())+(typeof Studies==='undefined'?'':Studies.height())+(playback&&!full?' 40px':'')+(showSub?(hideMain?' minmax(0,1fr)':' clamp(60px,var(--subHeight),max(60px,100% - 175px))'):'');
   $('subDivider').style.bottom=playback?'calc(clamp(60px,var(--subHeight),max(60px,100% - 175px)) + 36px)':'calc(clamp(60px,var(--subHeight),max(60px,100% - 175px)) - 4px)'
  }
  work.applyLayout=apply;work.applyLayout();

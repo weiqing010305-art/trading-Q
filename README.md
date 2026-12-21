@@ -23,4 +23,4 @@ py -3.12 -m venv .venv
 
 历史文件、测试行情、数据库、个人配置和密钥未包含。历史回放需自行准备 data/mt5/gold_20y/XAUUSD_{周期}.parquet，字段为 time（秒）、open、high、low、close、tick_volume。依赖本地行情的测试需要对应数据。
 
-详见 [使用说明](goldwatch/README.md)。第三方代码和许可见 [PA_Agent](goldwatch/vendor/PA_Agent/LICENSE) 和 [AlphaMaster](AlphaMaster/LICENSE)。
+详见 [使用说明](goldwatch/README.md)。第三方代码和许可见 [PA_Agent](goldwatch/vendor/PA_Agent/LICENSE)。

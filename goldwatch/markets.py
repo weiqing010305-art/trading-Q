@@ -8,6 +8,7 @@ from urllib.parse import quote
 
 import requests
 from feeds import PERIOD, rates_rows
+from stock_quotes import stock_bars
 
 CN = timezone(timedelta(hours=8))
 MINUTES = {'M1':'1','M5':'5','M15':'15','H1':'60'}
@@ -22,12 +23,23 @@ def fetch(url, **params):
     return r
 
 
-def snapshot(source, symbol, tf, exchange, gold):
+def snapshot(source, symbol, tf, exchange, gold, *, details=None):
     if tf not in TV or not re.fullmatch(r'[A-Z0-9][A-Z0-9._=!-]{0,31}', symbol):
         raise ValueError('检查品种代码或周期')
-    if source == 'okx':
+    if source in ('cn', 'hk', 'us'):
+        rows, provider = stock_bars(fetch, source, symbol, tf)
+        if details is not None:
+            details['provider'] = provider
+        return rows
+    if source in ('okx', 'swap'):
+        if source == 'swap' and not re.fullmatch(r'[A-Z0-9]+-(?:USDT|USDC|USD)-SWAP', symbol):
+            raise ValueError('请输入 OKX 永续合约代码，如 BTC-USDT-SWAP')
+        if source == 'okx' and not re.fullmatch(r'[A-Z0-9]+-[A-Z0-9]+', symbol):
+            raise ValueError('请输入现货交易对，如 BTC-USDT。永续合约请单独选择')
         bar = {'H1':'1H','H4':'4H','D1':'1D'}.get(tf,MINUTES.get(tf,'')+'m')
         data = fetch('https://www.okx.com/api/v5/market/candles',instId=symbol,bar=bar,limit=300).json()
+        if data.get('code','0') != '0':
+            raise ValueError('OKX 未返回该品种行情，请核对交易对和合约类型')
         return [[int(b[0])//1000,*b[1:6]] for b in data['data'] if b[8]=='1']
     if source == 'sina':
         daily = tf=='D1'
@@ -79,7 +91,8 @@ def snapshot(source, symbol, tf, exchange, gold):
 
 
 def market_data(source,symbol,tf,exchange,gold):
-    raw=snapshot(source,symbol,tf,exchange,gold)
+    details={}
+    raw=snapshot(source,symbol,tf,exchange,gold,details=details)
     clean={}
     for t,o,h,l,c,v,*extra in raw:
         if None in (o,h,l,c) or t>time.time():
@@ -99,5 +112,5 @@ def market_data(source,symbol,tf,exchange,gold):
             summary=analyze(tf,tuple(tuple(b[:5]) for b in rows[-200:]),symbol)['summary']
         except (ArithmeticError,ValueError):
             pass
-    return dict(source=source,symbol=symbol,exchange=exchange,tf=tf,rows=rows,summary=summary)
+    return dict(source=source,symbol=symbol,exchange=exchange,tf=tf,rows=rows,summary=summary,**details)
 

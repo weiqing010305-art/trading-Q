@@ -46,6 +46,47 @@ function reverseZones(rows,m){
  return result.sort((a,b)=>a.index-b.index)
 }
 
+// 只配对扫取至击穿这一段的同向缺口。BB 确认后不回写，
+// 击穿棒作为中棒时，必须再等一根收盘才能知道有没有 FVG。
+function unicornZones(rows,m,flips){
+ const gaps=[...m.gaps,...m.history.filter(z=>z.name==='FVG')];
+ const result=[];
+ for(const bb of flips){
+  if(bb.name!=='BB')continue;
+  let best=null;
+  for(const g of gaps){
+   if(g.up!==bb.up||g.index-1<bb.sweep||g.index-1>bb.broken)continue;
+   const index=Math.max(bb.index,g.index);
+   if((bb.ended!=null&&bb.ended<=index)||(g.firstTouch!=null&&g.firstTouch<=index))continue;
+   const top=Math.min(bb.top,g.top),bottom=Math.max(bb.bottom,g.bottom);
+   if(top<=bottom)continue;
+   // 取首次可以确认时的最大交集；等宽时取较新的缺口。
+   if(best&&index>best.index)continue;
+   if(index===best?.index){
+    const diff=(top-bottom)-(best.top-best.bottom);
+    if(diff<0||(diff===0&&g.index<best.gap))continue
+   }
+   best={name:'Unicorn',up:bb.up,index,top,bottom,breaker:bb.index,gap:g.index,
+    ratio:(top-bottom)/(bb.top-bb.bottom),firstTouch:null,filled:0,ended:null}
+  }
+  if(!best)continue;
+  const z=best;
+  for(let i=z.index+1;i<rows.length;i++){
+   const [,,high,low,close]=rows[i];
+   if(z.up?close<z.bottom:close>z.top){z.ended=i;break}
+   if(high<z.bottom||low>z.top)continue;
+   z.firstTouch??=i;
+   const depth=z.up?z.top-low:high-z.bottom;
+   z.filled=Math.max(z.filled,Math.min(1,depth/(z.top-z.bottom)))
+  }
+  result.push(z)
+ }
+ return result.sort((a,b)=>a.index-b.index)
+}
+function unicornDetail(z,time){
+ return 'BB '+time(z.breaker)+' · FVG '+time(z.gap)+' · 覆盖 BB '+fmt(z.ratio*100,1)+'%'
+}
+
 // 只允许在突破当时已确认的对侧极值成为保护点。弱端必须在突破后确认。
 function protectedSwing(rows,m){
  const event=m.events.findLast(e=>e.name==='BOS'||e.name==='CHoCH');
@@ -134,7 +175,8 @@ function groupLiquidity(levels,prior,close,atr){
 function ictView(rows,m,internal,seconds,prior){
  if(!m.ict||m.ict.seconds!==seconds){
   const sessions=sessionRanges(rows,seconds);
-  m.ict={seconds,sessions,flips:reverseZones(rows,m),...protectedSwing(rows,m),
+  const flips=reverseZones(rows,m);
+  m.ict={seconds,sessions,flips,unicorns:unicornZones(rows,m,flips),...protectedSwing(rows,m),
    ...liquiditySources(rows,m,sessions,internal,seconds)}
  }
  const a=m.ict;
@@ -143,7 +185,7 @@ function ictView(rows,m,internal,seconds,prior){
 }
 
 function ictEnabled(z){
- return z.name==='IFVG'?S.layers.ifvg:S.layers.breaker
+ return z.name==='Unicorn'?S.layers.unicorn:z.name==='IFVG'?S.layers.ifvg:S.layers.breaker
 }
 function drawPremium(ctx,r,x,y,right,hover,tips){
  if(!r)return;
@@ -179,7 +221,7 @@ function paintIctLevels(view,label,rows,y,hover,tips){
   for(const p of view.swept)if(p.ended===hover)
    tips.push((p.high?'BSL':'SSL')+' · '+p.name+' '+px(p.price)+(p.reclaimed?' 扫后收回':' 越界'))
  }
- for(const z of view.flips)if(z.firstTouch===hover&&ictEnabled(z)){
+ for(const z of [...view.flips,...view.unicorns])if(z.firstTouch===hover&&ictEnabled(z)){
   tips.push(z.name+(z.up?' ↑':' ↓')+' 首次回测 '+px(z.bottom)+'–'+px(z.top))
  }
  if(S.layers.premium&&range)label(range.index,range.mid,'#79869a',S.layers.fib?'EQ 50%':'EQ',[5,4]);

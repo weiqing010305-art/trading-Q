@@ -1,0 +1,43 @@
+#labBand{display:flex;background:#0e1824;border-block:1px solid #304256;color:#cedbea;font:12px/1.45 'Segoe UI','Microsoft Yahei',sans-serif;overflow:hidden;min-width:0;min-height:0}
+#labBand[hidden],#studyCenter.labWide [hidden]{display:none!important}
+#labBand button{font:inherit;padding:2px 5px;color:#a7c5e0}
+#labBand button:hover,#labBand button.on{background:#233855;color:#ffd17e}
+#labBand .labTabs{display:grid;grid-template-columns:1fr 1fr;flex:none;gap:2px;background:#141f2e;padding:5px;overflow:auto;scrollbar-width:thin}
+#labBand .labTabs button:first-child,#labBand .labTabs button:nth-child(2){grid-column:span 2}
+#labBand .labScroll,.rTable{overflow:auto;scrollbar-width:thin;flex:1}
+#labBand table,#studyCenter .rTable table{width:100%;border-collapse:collapse;font:12px/1.45 Consolas,'Microsoft YaHei',monospace;white-space:nowrap}
+#labBand :is(th,td),#studyCenter .rTable :is(th,td){text-align:right;border-bottom:1px solid #233448;padding:2px 10px}
+#labBand th,#studyCenter .rTable th{position:sticky;top:0;font-weight:500;background:#182639;color:#9cb6d3;z-index:1}
+#labBand em{color:#f0be70;font-style:normal}
+#labBand tr:hover,#studyCenter .rTable tr:hover{background:#203046}
+#labBand .paCards{display:grid;grid-template-columns:1.35fr 1fr 1fr 1.1fr;height:100%;min-width:770px;line-height:1.8}
+.paCards>div{border-right:1px solid #2a3b51;padding:7px 13px}
+.paCards b{color:#f2c57e;display:block;font-size:13px}
+.paCards>div:nth-child(2) b,.labUp{color:#37cda9}
+.paCards>div:nth-child(3) b,.labDown{color:#ff7786}
+#studyCenter.labWide{width:min(1080px,96vw);color:#d0dfef}
+#studyCenter nav{scrollbar-width:thin;flex-shrink:0}
+#studyCenter .labChecks,#studyCenter .rTabs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+#studyCenter .labChecks label{padding:5px;background:#1b2a3e;border-radius:4px}
+#studyCenter .rTabs button{background:#1a2a40;padding:7px 14px}
+#studyCenter .rTabs button.selected{background:#264b70;color:white}
+#studyCenter #pineCode{font:14px/1.75 Consolas,monospace;background:#091320;color:#adddf5;tab-size:2;padding:16px;width:100%;height:clamp(100px,40vh,400px);resize:vertical;box-sizing:border-box;border:1px solid #39536e;white-space:pre;border-radius:5px}
+#studyCenter #pineResult{color:#f2c57a;overflow-wrap:anywhere}
+#studyCenter #pinePick,#studyCenter #pineName{margin-right:auto;width:min(42%,380px)}
+#studyCenter .rFields{display:flex;flex-wrap:wrap;align-items:end;gap:9px;margin:14px 0}
+#studyCenter .rFields label{display:grid;gap:5px;font-size:12px;color:#9eb7d0}
+#studyCenter .rFields input{width:93px}
+#studyCenter .rFields select{max-width:205px}
+#studyCenter .rTable{max-height:clamp(130px,36vh,400px);margin:10px 0}
+#studyCenter .rTable :is(td,th){padding:5px 10px}
+#studyCenter .rTable td:first-child,#studyCenter .rTable th:first-child{text-align:left}
+#studyCenter .rCards{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));margin-block:12px}
+.rCards>div{padding:10px 13px;background:#19283a;border-top:2px solid #38516f}
+.rCards small{display:block;color:#9eb4cb;font-size:12px}
+.rCards b{font:600 16px/1.6 Consolas,'Microsoft YaHei',monospace}
+#studyCenter .rCurve{display:block;width:100%;min-width:95px;background:linear-gradient(#0b1522,#112136)}
+#studyCenter #rAnswer{white-space:pre-wrap;line-height:1.8;margin:12px 0}
+
+@container plot (min-width:480px){
+ body:not(.brief,.mainOff,.volumeOnly,.flowView,.cleanPane) #labBand{margin-left:42px}
+}

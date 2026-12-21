@@ -1,6 +1,6 @@
 'use strict';
 const PA={key:'',revision:0,data:null,zones:true,breaks:true,geometry:false,replay:false,highlight:0};
-const usingPA=()=>S.page==='pa'||(S.page==='replay'&&PA.replay);
+const usingPA=()=>S.page==='pa';
 const paDir={bullish:'偏多',bearish:'偏空',neutral:'中性'};
 const paType={inside:'内包线',outside_bull:'外包阳线',outside_bear:'外包阴线',flat:'平线',doji:'十字星',trend_bull:'趋势阳线',trend_bear:'趋势阴线',other:'普通 K 线'};
 const paQuality={none:'暂无突破',wick_probe:'影线试探',close_breakout:'收盘突破',failed:'假突破',testing:'回测中',surviving:'突破保持'};
@@ -15,7 +15,7 @@ function resetPA(message='等待读取已收盘 K 线'){
 function syncPA(confirmed){
  const row=S.rows[confirmed-1];
  if(!row){resetPA();return}
- const mt=S.page!=='replay'&&S.gold.rows?.length,source=mt?'mt5':'archive';
+ const mt=!S.review&&!!S.gold.rows?.length,source=S.review?'replay':mt?'mt5':'archive';
  const offset=mt?S.offset||0:0,stamp=row[0]+offset;
  const key=[S.page,S.tf,source,stamp,offset,...row.slice(1,5)].join('/');
  if(key===PA.key)return;
@@ -49,7 +49,7 @@ function paPanel(){
  const dir=x=>fact('近端方向',paDir[x],paTone(x));
  const heading=(label,extra)=>'<h3>'+label+'<small>'+extra+'</small></h3>';
  const prices=(label,list,color)=>'<div class="paLevels"><span class="'+color+'">'+label+'</span>'+[0,1,2].map(i=>'<b>'+px(list[i])+'</b>').join('')+'</div>';
- const origins=S.page==='replay'?'历史回放':source==='mt5'?'MT5 快照':'历史文件';
+ const origins=S.review?'历史回放':source==='mt5'?'MT5 快照':'历史文件';
  const hl=[m.hl_count.bull_candidate,m.hl_count.bear_candidate].filter(v=>v!=='none').join(' / ').toUpperCase();
  const events=m.breakout_events.map(ev=>{
   const date=paTime(d.candles[ev.trigger_seq-1].stamp);
@@ -66,7 +66,6 @@ function paPanel(){
  '<div class="facts">'+dir(a.direction)+fact('背景方向',paDir[a.background],paTone(a.background))+fact('近端惯性',momentum)+'</div>'+
  '<p>'+summary+position+'近 40 根走势效率 '+paPct(e.efficiency)+'，近 10 根重叠率 '+paPct(e.overlap)+'。</p>'+
  '<small>末根开盘 '+paTime(a.stamp)+' · 样本 '+a.count+' 根</small></div>'+
- '<section id="aiBar" aria-label="大模型分析"></section>'+
  heading('关键价位','近 40 根 · 由近到远')+'<div class="section">'+prices('阻力',m.resistances,'down')+prices('支撑',m.supports,'up')+
  '<div class="paRange"><i style="left:'+clamp(100*(m.price_position??.5),0,100)+'%"></i></div>'+
  '<div class="flex"><small>'+px(m.range_low)+'</small>'+space+'<small>收盘位置 '+paPct(m.price_position)+'</small>'+space+'<small>'+px(m.range_high)+'</small></div></div>'+
@@ -76,7 +75,6 @@ function paPanel(){
  '<p>振幅 '+fmt(g.range_atr_ratio,2)+' ATR · 回撤计数候选 '+(hl||'暂无')+'</p></div>'+
  heading('突破与回测',(a.eventSeq>12?'较早事件 · ':'')+(paQuality[a.quality]||a.quality))+(events||'<div class="empty">近 40 根没有识别到突破事件</div>')+
  '<div class="paSource">本地规则 · '+commit.slice(0,7)+' · <button data-action="source">算法与来源</button> · <button data-action="copy">复制诊断</button></div>'
- if(typeof bindAI==='function')bindAI()
 }
 function paDesk(){
  const {frames,selected:d}=PA.data;

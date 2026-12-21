@@ -1,0 +1,173 @@
+/* Replay transport and the three independently sampled data tracks. */
+body.desktop.timelineOpen{grid-template-rows:45px 78px minmax(0,1fr) 30px 24px}
+body.timelineOpen:not(.desktop){grid-template-rows:50px 78px minmax(0,1fr) 28px}
+#timeline:not([hidden]){display:block;overflow:hidden;padding:0 10px}
+.transport,.coverage,.paperHead,.pButtons,.penStyle{display:flex;align-items:center;gap:7px}
+.transport{height:41px;overflow-x:auto;scrollbar-width:thin}
+.transport>*{flex:none}
+.transport label{display:flex;gap:4px;align-items:center}
+#timeline .transport button{padding:5px 7px}
+#timeline select{padding:4px}
+#timeline #practice{border:1px solid #344959;color:#6cdaca}
+#timeline #practice.on{background:#13453f}
+.coverage{height:34px;color:var(--weak);font:12px Consolas,"Microsoft Yahei",sans-serif}
+#tracks{position:relative;flex:1;min-width:100px;display:grid;gap:3px}
+#tracks i{height:4px;position:relative;background:#29323f;border-radius:2px}
+#tracks b{position:absolute;height:100%;background:currentColor}
+#tracks i:first-child,.legend b:first-child{color:#78a6e5}
+#tracks i:nth-child(2),.legend b:nth-child(2){color:#41c5af}
+#tracks i:nth-child(3),.legend b:nth-child(3){color:var(--gold)}
+.legend b{padding:0 6px;font-weight:400}
+#scrub{position:absolute;inset:-5px -5px;width:calc(100% + 10px);height:28px;background:transparent;margin:0;padding:0;border:0;appearance:none}
+#scrub::-webkit-slider-thumb{appearance:none;background:white;width:9px;border:2px solid #323a46;border-radius:3px;height:26px;cursor:ew-resize}
+#scrub::-moz-range-thumb{background:white;width:6px;height:24px;cursor:ew-resize}
+@media(max-width:1450px){
+ #timeline .transport{gap:3px;font-size:12px}
+ #timeline .transport button{padding:4px 5px}
+ #timeline .transport strong{display:none}
+ #timeline time{padding:0 3px;font-size:12px}
+}
+#paperDock[hidden],#paperDock [hidden]{display:none!important}
+body.desktop.timelineOpen.paperOpen{grid-template-rows:45px 78px minmax(0,1fr) 30px 24px var(--paperHeight)}
+body.timelineOpen.paperOpen:not(.desktop){grid-template-rows:50px 78px minmax(0,1fr) 28px var(--paperHeight)}
+body.paperOpen:has(#paperDock.folded){--paperHeight:34px!important}
+#paperDock{
+ --base:#fff;--even:#eee;--edge:#cbd0d6;--sum:#d2d6da;--rail:#abc1d5;--fg:#15191d;--strip:#f1f2f4;--up:#003edd;--down:#e50019;
+ display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:5px minmax(0,1fr) 29px;
+ grid-column:1/-1;min-height:0;min-width:0;background:var(--base);color:var(--fg);
+ font:13px/1.3 "Segoe UI","Microsoft Yahei",sans-serif;font-variant-numeric:tabular-nums
+}
+#paperDock.night{--base:#141d29;--even:#1a2532;--edge:#324151;--sum:#263546;--rail:#2e4156;--fg:#e5edf6;--strip:#1d2937;--up:#6bafff;--down:#ff7f86}
+#paperGrip{grid-column:1/-1;cursor:ns-resize;touch-action:none;background:#798999;display:grid;place-items:center}
+#paperGrip:after{content:"";height:3px;width:60px;background:#c4cdd6;border-radius:2px}
+#paperGrip:hover{background:#c69349}
+.pRail{grid-row:2/4;background:var(--rail);display:flex;flex-direction:column;align-items:center;justify-content:space-between;overflow:hidden}
+.pRail span{writing-mode:vertical-rl;font-size:12px;letter-spacing:3px;padding-bottom:6px;white-space:nowrap}
+#paperDock button{border-radius:0;color:inherit;font:inherit;white-space:nowrap;padding:3px 9px}
+#paperDock button:hover,#paperDock th.sortable:hover{background:#5093d628}
+#paperDock #paperClose{font:18px Arial;padding:0 6px}
+#paperDock.folded .pView,#paperDock.folded .pRail span{display:none}
+#paperDock.folded #pFold{transform:rotate(180deg)}
+.pView{min-width:0;min-height:0;display:flex;flex-direction:column}
+.pAction,#pForm,#pOpen,.pCompose,.pTabs{display:flex;align-items:center;gap:10px;white-space:nowrap}
+.pAction,.pCompose{flex:none;background:var(--strip);padding:4px 10px;border-bottom:1px solid var(--edge);overflow:auto;scrollbar-width:thin}
+#pOpen:empty{display:none}
+#paperDock :is(input,select){box-sizing:border-box;background:var(--base);border:1px solid var(--edge);border-radius:2px;color:inherit;color-scheme:light;padding:2px 5px;height:24px;font:inherit;width:78px}
+#paperDock.night :is(input,select){color-scheme:dark}
+#paperDock input[type=number]{appearance:textfield}
+#paperDock input::-webkit-inner-spin-button{appearance:none}
+#paperDock #pTag{width:94px}
+#paperDock #pQty,#paperDock #pSlip{width:52px}
+#paperDock .pAction button,#paperDock #pSave{background:#57718d;color:#fff;font-weight:600;border-radius:2px}
+#paperDock #pShort{background:#c83848}
+#paperDock #pLong,#paperDock #pAdd{background:#255fae}
+#paperDock #pAdd{padding-inline:14px}
+#pOpen b{font-variant-numeric:tabular-nums}
+.pCapacity{padding-left:12px;border-left:1px solid var(--edge)}
+#pTable tr[data-ticket]{cursor:pointer}
+#pTable tbody tr[data-ticket].pSelected{background:#468deb29}
+#pTable tr.pSelected td:first-child{box-shadow:inset 3px 0 #468deb}
+#paperDock .pAction button:hover{filter:brightness(1.12)}
+#paperDock :disabled{opacity:.45;cursor:default}
+.pScroll{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+#pTable{width:100%;border-spacing:0;border-collapse:separate;white-space:nowrap;text-align:right;font:inherit;color:inherit}
+#pTable :is(td,th){padding:3px 10px;height:25px;box-sizing:border-box;border-right:1px solid var(--edge);font:inherit;text-align:right;color:inherit}
+#pTable th{position:sticky;top:0;background:var(--base);border-bottom:1px solid var(--edge);z-index:1}
+#pTable th.sortable{cursor:pointer}
+#pTable :is(td,th):first-child,#pTable .pSymbol,#pTable .pDeposit{text-align:left}
+#pTable tbody tr:nth-child(even){background:var(--even)}
+#pTable tbody tr:hover{background:#549cec26}
+#pTable .pSymbol:before{content:"";display:inline-block;width:8px;height:12px;margin-right:8px;border:1px solid var(--up);border-radius:2px;vertical-align:-2px}
+#pTable .sell:before{border-color:var(--down)}
+#pTable .pGain{color:var(--up)}
+#pTable .pLoss,#pMsg{color:var(--down)}
+#pTable .slHit{background:#ff666655}
+#pTable .tpHit{background:#54ce9255}
+#paperDock #pTable button{padding:0 5px;color:var(--up);font-size:12px}
+#pTable tfoot{position:sticky;bottom:0;background:var(--sum);font-weight:700}
+#pTable tfoot td{border:0}
+#pTable .pBalance:before{content:"⊙";margin-right:7px}
+.pTabs{grid-column:2;grid-row:3;gap:0;overflow-x:auto;scrollbar-width:thin;background:var(--strip);border-top:1px solid var(--edge)}
+#paperDock .pTabs button{height:100%;padding:0 14px;border-right:1px solid var(--edge)}
+#paperDock .pTabs .current{background:var(--base);box-shadow:inset 0 -2px #417fbc;font-weight:600}
+#pMsg{margin-left:12px}
+#pQuote{margin-left:auto;padding:0 16px;color:var(--fg);font-family:Consolas,monospace}
+#paperDock #pNote{width:min(80%,620px)}
+#pReport,#pRecords article{padding:7px 12px}
+#pReport article{margin-top:8px;border-top:1px solid var(--edge);padding:6px 0}
+#pRecords article:nth-child(even){background:var(--even)}
+#pRecords article{overflow-wrap:anywhere}
+@media(max-width:1450px){
+ #paperDock{font-size:12px}
+ .pAction,#pForm,#pOpen{gap:6px}
+ #pTable :is(td,th){padding:3px 6px}
+}
+#modal.wideShot{max-width:88vw}
+#shotPreview{width:100%;max-height:74vh;object-fit:contain}
+.penStyle{padding:4px 9px}
+#workspaceMenu{max-height:72vh;overflow:auto}
+
+#tools [hidden],#paperDock [hidden]{display:none!important}
+@media(max-width:1480px){
+ .desktop #clock,.desktop .bj{display:none}
+ .desktop>header{gap:4px;padding-inline:7px}
+ .desktop #nav button{padding-inline:6px}
+ #windowTools button{padding-inline:6px}
+}
+@media(max-width:1280px){
+ .desktop #badge,.desktop .brand{display:none}
+ .transport #replayClock{font-size:11px}
+}
+@media(max-width:1150px){
+ #windowTools button:not(#workspace) span{display:none}
+ .desktop #nav button{font-size:12px;padding-inline:4px}
+}
+
+#quickPeriod:not([hidden]){display:flex;position:sticky;right:0;margin-left:auto;background:#121d2b;border-left:1px solid var(--line)}
+#windowTabs #quickPeriod button{padding:0 10px;font:12px Consolas,'Microsoft Yahei'}
+#windowTabs #quickPeriod .on{color:var(--gold);background:#2a3545}
+
+/* Account setup belongs to the workspace, outside the individual chart frames. */
+#accountForm .accountCaption{font:13px var(--num);color:var(--weak);margin:7px 0 22px}
+#accountForm fieldset{border:0;margin:0;padding:0;display:grid;grid-template-columns:108px minmax(0,1fr);align-items:center;gap:15px 10px}
+#accountForm .accountNumber{display:flex;align-items:center;gap:8px;padding:0 11px;border:1px solid #354659;border-radius:5px;background:#0d1520;color:var(--weak);font:14px var(--num)}
+#accountForm .accountNumber:focus-within{border-color:var(--gold)}
+#accountForm input{background:transparent;cursor:text;border:0;outline:0;flex:1;min-width:0;color:#edf3fa;font:16px var(--num);padding:9px 0}
+#accountForm .accountPresets{display:flex;grid-column:2;gap:4px;margin-top:-8px}
+#accountForm .accountPresets button{padding:5px 0;flex:1;border:1px solid var(--line);font:12px var(--num);color:#c2d0e2}
+#accountForm [aria-pressed=true]{background:#362c1b;color:var(--gold)!important;border-color:#816539!important}
+#accountForm p{margin:18px 0;border-top:1px solid var(--line);padding-top:13px}
+#accountForm .accountActions{display:flex;gap:8px;justify-content:flex-end}
+#accountForm .accountActions button{padding:8px 14px}
+#accountForm #cancelAccount{margin-right:auto;color:var(--weak)}
+#paperDock #pRound{width:auto;max-width:225px;margin-left:10px;font-size:12px}
+
+#pBatch,#shadeControl{display:flex;align-items:center;gap:5px;border-left:1px solid var(--edge);padding-left:8px}
+#paperDock #closeAll{background:#b84051}
+#paperDock #pShade{width:68px;padding:0;accent-color:#4082d3}
+#paperDock #riskMode{width:90px}
+#paperDock #budget{width:64px}
+#pQty:read-only{color:var(--up);font-weight:bold}
+#pTable .pTotals{text-align:left;font-weight:500;background:var(--strip)}
+#pForm,#pOpen,.pAction{flex-wrap:wrap;row-gap:4px}
+.pAction{max-height:50%}
+#pReport{display:grid;grid-template-columns:minmax(340px,1fr) minmax(480px,1.1fr);gap:18px}
+#pCurve .plot{display:flex;align-items:center;line-height:40px;font-variant-numeric:tabular-nums;text-align:right;gap:8px}
+#pCurve svg{height:100px;flex:1;min-width:0;fill:none}
+#pCurve polyline{stroke-width:2;vector-effect:non-scaling-stroke}
+.pStats>div{padding:4px 8px;overflow-wrap:anywhere}
+.pStats>div:nth-child(odd){background:var(--strip)}
+
+#timeline [hidden],.blindReplay #timeline :is(.transport>label:first-of-type,#replayRecent,#replayGo,#resumeReplay,#coverStart,#coverEnd,#coverLeft,#coverRight,#coverInfo){display:none!important}
+.blindReplay #tracks{visibility:hidden}
+.blindReplay #train{color:#ffcc78}
+#tradePlan{max-width:450px;display:grid;gap:10px}
+#tradePlan input{width:110px}
+#tradePlan p{margin:0;color:#b3c6d9;line-height:1.6}
+#planError{color:#ff909d}
+#paperDock #pBE{background:#157862}
+
+#trainingHint,.blindReplay .coverage{display:none}
+.blindReplay #trainingHint{display:block;color:#afc1d4;line-height:32px;font-size:12px}
+.preparingReplay #stage:after{content:'正在载入训练行情…';position:absolute;inset:0;display:grid;place-items:center;background:#101822;color:#e8c57f;z-index:2147483647}
+.preparingReplay #paperDock,.preparingReplay #timeline,.preparingReplay main{visibility:hidden}

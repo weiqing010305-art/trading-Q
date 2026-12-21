@@ -92,12 +92,25 @@ function agenda(){
  $('upNext').innerHTML='<small>下一项 · '+dt(t).slice(5,16)+'</small><strong>'+safe(name)+'</strong><span>距计划发布 '+left+'</span>';
  return '下一项日程为 '+dt(t).slice(0,16)+' '+name+'（北京时间）。'
 }
+function briefBias(frames,offset){
+ const rows=frames.M15,bar=rows.at(-1);
+ if(rows.length<40)return {html:'<div class="empty">日内偏向 · M15 数据不足</div>',text:''};
+ const day=Math.floor(bar[0]/daySeconds)*daySeconds;
+ const snapshot=dailySnapshot(frames.D1,day);
+ const prior=priorLevels(snapshot?.closed||[],rows,0);
+ // 简报源时间为经纪商时间，时段和纽约零点使用与主图相同的校正。
+ const bars=rows.map(([t,...values])=>[t-offset,...values]);
+ const view=ictView(bars,inspectStructure(bars),false,900,prior);
+ return biasPanel(snapshot,prior,view,bar,nyMidnightOpen(bars,bar[0]-offset),'M15')
+}
 function paintBrief(){
  const data=B.data;
  B.events=['ny','fed','bea'].flatMap(k=>data.sources[k].rows.map(r=>[...r,k])).sort((a,b)=>a[0]-b[0]);
  const summary=frameTable(data),next=agenda();
+ const bias=briefBias(data.frames,data.live?S.offset||0:0);
+ $('briefBias').innerHTML=bias.html;
  $('briefText').textContent=summary;
- B.summary='XAUUSD · '+dt(data.now).slice(0,19)+' 北京时间\n'+[summary,next,plot(B.series),plot('cot')].filter(Boolean).join('\n');
+ B.summary='XAUUSD · '+dt(data.now).slice(0,19)+' 北京时间\n'+[summary,bias.text,next,plot(B.series),plot('cot')].filter(Boolean).join('\n');
  const items=Object.values(data.sources),ok=items.filter(s=>s.rows.length&&!s.error).length;
  $('quality').innerHTML=dot(ok===items.length)+(items.some(s=>s.busy)?'同步中':ok+' / 6 来源可用')+' · 日程按已公布排期收录，可能调整';
  $('explain').hidden=!data.model;
@@ -150,6 +163,8 @@ $('details').onclick=()=>{
  }).join('');
  dialog('黄金简报 · V4',rows+'<p>以上为本机同步时间。日程按美国东部时间换算为北京时间，过去的排期不代表已实际发布。日历只覆盖已收录项目。</p>'+
  '<p>收益率以观测日为准，1 bp 为 0.01 个百分点。CFTC 按报告持仓日展示 COMEX 黄金 088691 期货，管理基金净仓为多头减空头。日线和周报均有发布延迟。</p>'+
+ '<p>日内偏向以已收盘 D1 的最近一次主结构突破定向。昨日越界比较前两个交易日的高低点，昨收位置从昨低向昨高计算。纽约零点取纽约当地 00:00 开盘价，缺棒显示横线。历史文件沿用原时间轴。</p>'+
+ '<p>未扫水平和独角兽以最近 200 根 M15 主结构为准。结构分析页可读更长历史，较早的区域可能只在该页出现。</p>'+
  '<p>六周期沿用 V3 的 40 根通道和状态规则，最多读取 200 根已收盘 K 线。宏观数据不参与历史回放。简报按本地规则生成。</p>')
 };
 $('explain').onclick=async()=>{

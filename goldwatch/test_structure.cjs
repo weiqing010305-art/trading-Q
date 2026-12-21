@@ -66,12 +66,12 @@ test('前日和上周按原始 MT5 日界取值，周一跳过周末，同日及
  assert.equal(priorLevels(daily.slice(2),bars,offset).length,0)
 });
 test('图表时间早八点至次日早八点仅标记伦敦和纽约',()=>{
- const bars=Array.from({length:24},(_,i)=>[i*3600,...flat]);
+ const bars=Array.from({length:24},(_,i)=>[Date.UTC(2026,0,6)/1000+i*3600,...flat]);
  const ranges=sessionRanges(bars,3600);
  assert.equal(ranges.map(r=>[r.name,r.index,r.end].join('/')).join(','),'伦敦/8/16,纽约/13/21')
 });
 test('纽约跨午夜与伦敦重叠，时段高低不使用后续 K 线',()=>{
- const bars=Array.from({length:10},(_,i)=>[(13+i)*3600,100,101+i,99-i,100]);
+ const bars=Array.from({length:10},(_,i)=>[Date.UTC(2026,0,6)/1000+(13+i)*3600,100,101+i,99-i,100]);
  const ranges=sessionRanges(bars,3600);
  const ny=ranges.find(r=>r.name==='纽约');
  assert.equal(ny.end,8);
@@ -238,3 +238,11 @@ test('回撤区域单色，仅加深 50%–61.8%，上下行镜像，失效后�
   }
  }
 });
+
+test('伦敦与纽约按各自夏令时切换',()=>{
+ for(const [month,day,expected] of [[0,6,[8,13]],[2,17,[8,12]],[6,6,[7,12]]]){
+  const start=Date.UTC(2026,month,day)/1000;
+  const bars=Array.from({length:24},(_,i)=>[start+i*3600,...flat]);
+  assert.deepEqual(Array.from(sessionRanges(bars,3600),r=>r.index),expected)
+ }
+})
