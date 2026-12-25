@@ -191,7 +191,7 @@ function blockQuotes(rows,i){
  if(i==null||i<2)return '';
  const a=rows[i-2][5],b=rows[i-1][5]+rows[i][5];
  if(!Number.isFinite(a+b)||a+b===0)return '';
- return '突破三棒报价 '+fmt(a+b,0)+' · 均衡度 '+fmt(100*Math.min(a,b)/Math.max(a,b),1)+'%'
+ return (typeof S!=='undefined'&&S.instrument?'突破三棒成交量 ':'突破三棒报价 ')+fmt(a+b,0)+' · 均衡度 '+fmt(100*Math.min(a,b)/Math.max(a,b),1)+'%'
 }
 // 只缓存已收盘的 OHLC。平移或回放改变截止点时，重新判定区域是否已回补。
 let structureCache;
@@ -238,7 +238,7 @@ function displayedZones(m){
 }
 function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
  const {line,box,c}=ctx;
- const zoneColor=z=>z.name==='Unicorn'?(ctx.light?'#a36700':'#ffd15c'):z.name==='IFVG'?(z.up?'#198ed4':'#ae59ca'):z.name==='BB'?(z.up?'#008d82':'#de7721'):
+ const zoneColor=z=>z.name==='MB'?(ctx.light?'#ac6200':'#efa126'):z.name==='Unicorn'?(ctx.light?'#a36700':'#ffd15c'):z.name==='IFVG'?(z.up?'#198ed4':'#ae59ca'):z.name==='BB'?(z.up?'#008d82':'#de7721'):
   ctx.light?(z.up?'#26c345':'#ff303a'):z.name==='OB'?GOLD:z.up?UP:DN;
  const known=data.length;
  if(!S.patterns||!known)return;
@@ -254,9 +254,9 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
  if(S.ict){
   S.ict.daily=daily.snapshot;
   S.ict.bars=data;
-  // 每类保留两个标签，优先显示当前视窗有交集的区域。
+  // MB 仅保留最近一个，其余每类保留两个标签，优先显示当前视窗有交集的区域。
   const available=S.ict.extra.concat(S.ict.unicorns.filter(z=>z.ended===null));
-  S.ict.selected=['IFVG','BB','Unicorn'].flatMap(name=>{
+  S.ict.selected=['IFVG','BB','Unicorn','MB'].flatMap(name=>{
    const overlaps=z=>Number(y(z.top)<=bot&&y(z.bottom)>=top);
    return available.filter(z=>z.name===name).sort((a,b)=>overlaps(a)-overlaps(b)).slice(-2)
   })
@@ -381,7 +381,7 @@ function paintStructure(ctx,data,x,y,right,top,bot,start,hover){
     tips.push(status);
     if(z.name==='Unicorn')tips.push(unicornDetail(z,time));
     if(z.source!=null){
-     tips.push((z.name==='BB'?'原 OB ':'原 FVG ')+time(z.source)+' · 击穿 '+time(z.broken));
+     tips.push((z.name==='IFVG'?'原 FVG ':'原 OB ')+time(z.source)+' · 击穿 '+time(z.broken));
      if(z.change!=null)tips.push('扫取 '+time(z.sweep)+' · CHoCH '+time(z.change))
     }
     if(z.anchor!=null){
@@ -517,7 +517,7 @@ function insights(){
  '<div class="facts">'+metric('效率 ER20',fmt(m.er,3))+metric('波幅 ATR14',px(m.atr))+metric('重叠率',fmt(m.overlap*100,1)+'%')+'</div>'+
  '<p>末根开盘 '+dt(S.analysisTime).slice(0,16)+' · 近 40 根回归通道</p>'+frameBiases(m)+'</div>'+chartBiasPanel()+layerSummary(m)+zoneList(m);
  html+='<h3>结构事件 <small>确认棒开盘时间</small></h3>';
- const retests=[...S.ict.flips,...S.ict.unicorns].filter(z=>ictEnabled(z)&&z.firstTouch!=null).map(z=>({
+ const retests=[...S.ict.visible,...S.ict.unicorns].filter(z=>ictEnabled(z)&&z.firstTouch!=null).map(z=>({
   name:(z.name==='Unicorn'?'独角兽':z.name)+' 回测',index:z.firstTouch,up:z.up,price:z.up?z.top:z.bottom
  }));
  const unicorns=S.layers.unicorn?S.ict.unicorns.flatMap(z=>{

@@ -80,6 +80,58 @@ class TestModel(unittest.TestCase):
         self.assertNotIn('test-fake-token',str(view))
 
     @patch('requests.Session.post')
+    def test_v4_gateway_dual_with_split_text(self,post):
+        from test_ict_ai import ICT_RESULT
+        model='deepseek-v4.1-flash'
+        base='https://example.com/v1'
+        raw=dict(time=self.report['stamp'],ohlc=list(self.report['selected']['ohlc'][-1]),
+                 count=80,bias=0,events=[],zones=[],levels=[],range=None)
+        obj=json.dumps(STAGE1)
+        parts=[dict(type='reasoning',text='do-not-render'),dict(type='text',text=obj[:40]),
+               dict(type='output_text',text=obj[40:])]
+        first=dict(message=dict(content=parts),finish_reason='length')
+        post.side_effect=[MagicMock(status_code=200,json=lambda:dict(choices=[first],usage=dict(total_tokens=121))),
+                          reply(STAGE2),reply(ICT_RESULT),reply('追问回答')]
+        with patch('model_api.public_host'):
+            api.configure(model,'fake-key',provider='custom',base=base)
+            self.job.start(self.report,0,'custom',True,model,mode='dual',structure=raw,opening='对比足迹和结构')
+            view=self.wait()
+            self.assertEqual(view['status'],'done',view.get('error'))
+            self.assertEqual(view['tokens'],321)
+            self.assertEqual(view['requests'],3)
+            self.assertNotIn('do-not-render',str(view))
+            for call in post.call_args_list:
+                body=call.kwargs['json']
+                self.assertEqual(body['max_tokens'],8192)
+                self.assertEqual(body['thinking'],dict(type='disabled'))
+                self.assertEqual(body['response_format'],dict(type='json_object'))
+            self.job.start(None,0,'',False,'','为什么？',view['id'])
+            self.assertEqual(self.wait()['chat'][0]['a'],'追问回答')
+            self.assertNotIn('response_format',post.call_args.kwargs['json'])
+            self.assertEqual(post.call_args.kwargs['json']['max_tokens'],4096)
+
+    @patch('requests.Session.post')
+    def test_incomplete_gateway_answers_are_distinct_and_never_retried(self,post):
+        self.enable()
+        for reason,message,hint in [
+            ('length',dict(content='{"incomplete":'),'截断'),
+            ('stop',dict(content=None,reasoning_content='sensitive-data'),'推理内容'),
+            ('stop',dict(content=' '),'空正文'),
+            ('content_filter',dict(content='sensitive-data'),'过滤'),
+            ('length',dict(content='{}'),'字段不完整')]:
+            post.reset_mock()
+            payload=dict(choices=[dict(message=message,finish_reason=reason)],usage=dict(total_tokens=123))
+            post.return_value=MagicMock(status_code=200,json=lambda:payload)
+            self.launch()
+            result=self.wait()
+            self.assertEqual(result['status'],'error')
+            self.assertIn(hint,result['error'])
+            self.assertIn('PA 市场诊断',result['error'])
+            self.assertNotIn('sensitive-data',str(result))
+            self.assertEqual(result['tokens'],123)
+            post.assert_called_once()
+
+    @patch('requests.Session.post')
     def test_invalid_result_no_second_call(self,post):
         self.enable()
         post.return_value=reply('not json')
@@ -177,6 +229,20 @@ class TestModel(unittest.TestCase):
             app.model_start(request,{'action':'local'})
         self.assertNotIn('localModel',api.settings())
         self.assertNotIn('local',api.settings()['providers'])
+
+    def test_chat_requires_explicit_extended_dual(self):
+        request=MagicMock(headers={'origin':app.URL,'content-type':'application/json','x-goldwatch':'pa'})
+        payload=dict(action='analyze',mode='dual',full=True,base='https://example.com',
+                     question='分析当前图表',tf='M15',stamp=123,source='archive',close=10)
+        with patch('app.pa',return_value={'selected':{'summary':{'close':10}}}), patch.object(llm.analysis,'start') as start:
+            for change in [dict(mode='pa'),dict(mode='ict'),dict(full=False),dict(question=' '),dict(question='x'*601)]:
+                with self.assertRaises(app.HTTPException):
+                    app.model_start(request,dict(payload,**change))
+            start.assert_not_called()
+            app.model_start(request,payload)
+            self.assertTrue(start.call_args.args[3])
+            self.assertEqual(start.call_args.kwargs['mode'],'dual')
+            self.assertEqual(start.call_args.kwargs['opening'],payload['question'])
 
     def test_snapshot_and_levels(self):
         c=llm.snapshot(self.report,0)

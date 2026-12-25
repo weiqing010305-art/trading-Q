@@ -15,7 +15,7 @@ function resetPA(message='等待读取已收盘 K 线'){
 function syncPA(confirmed){
  const row=S.rows[confirmed-1];
  if(!row){resetPA();return}
- const mt=!S.review&&!!S.gold.rows?.length,source=S.review?'replay':mt?'mt5':'archive';
+ const mt=!S.review&&!!S.gold.rows?.length,source=S.instrument?'market':S.review?'replay':mt?'mt5':'archive';
  const offset=mt?S.offset||0:0,stamp=row[0]+offset;
  const key=[S.page,S.tf,source,stamp,offset,...row.slice(1,5)].join('/');
  if(key===PA.key)return;
@@ -23,7 +23,7 @@ function syncPA(confirmed){
  const revision=PA.revision,tf=S.tf;
  PA.timer=setTimeout(async()=>{
   try{
-   const result=await get('pa?tf='+tf+'&source='+source+'&stamp='+stamp);
+   const result=await get(S.instrument?'market-pa?'+new URLSearchParams({...S.instrument,feed:S.instrument.source,tf,stamp}):'pa?tf='+tf+'&source='+source+'&stamp='+stamp);
    if(revision!==PA.revision)return;
    if(result.stamp!==stamp||result.source!==source)throw Error('snapshot mismatch');
    const d=result.selected;
@@ -49,7 +49,7 @@ function paPanel(){
  const dir=x=>fact('近端方向',paDir[x],paTone(x));
  const heading=(label,extra)=>'<h3>'+label+'<small>'+extra+'</small></h3>';
  const prices=(label,list,color)=>'<div class="paLevels"><span class="'+color+'">'+label+'</span>'+[0,1,2].map(i=>'<b>'+px(list[i])+'</b>').join('')+'</div>';
- const origins=S.review?'历史回放':source==='mt5'?'MT5 快照':'历史文件';
+ const origins=S.instrument?safe(S.instrument.symbol):S.review?'历史回放':source==='mt5'?'MT5 快照':'历史文件';
  const hl=[m.hl_count.bull_candidate,m.hl_count.bear_candidate].filter(v=>v!=='none').join(' / ').toUpperCase();
  const events=m.breakout_events.map(ev=>{
   const date=paTime(d.candles[ev.trigger_seq-1].stamp);
@@ -57,10 +57,10 @@ function paPanel(){
  }).join('');
  const summary=a.conflict?'近端和背景方向相反。':a.direction==='neutral'?'近端方向投票为中性。':a.direction===a.background?'近端与背景方向一致。':'背景方向尚未明确。';
  const nearest=[['支撑',m.supports[0]],['阻力',m.resistances[0]]].filter(x=>x[1]!=null).sort((x,y)=>Math.abs(x[1]-a.close)-Math.abs(y[1]-a.close))[0];
- const gap=nearest?'距最近'+nearest[0]+' '+px(Math.abs(a.close-nearest[1]))+' 美元。':'';
+ const gap=nearest?'距最近'+nearest[0]+' '+px(Math.abs(a.close-nearest[1]))+'。':'';
  const position='末根收于 '+px(a.close)+'，'+(gap||'区间位置 '+paPct(m.price_position)+'。');
  const momentum=({'是':'强','否':'弱','中性':'中性'})[d.momentum]||'—';
- PA.copy=['XAUUSD · '+a.tf+' · '+origins+' · PA_Agent '+commit.slice(0,7),'末根开盘 '+paTime(a.stamp)+'。'+a.state+'，近端'+paDir[a.direction]+'，背景'+paDir[a.background]+'，惯性'+momentum+'。',position,'支撑 '+(m.supports.map(px).join(' / ')||'—')+'，阻力 '+(m.resistances.map(px).join(' / ')||'—')+'。',...m.breakout_events.map(ev=>paTime(d.candles[ev.trigger_seq-1].stamp)+' '+ev.note+' · '+px(ev.level_price))].join('\n');
+ PA.copy=[(S.gold.symbol||'XAUUSD')+' · '+a.tf+' · '+origins+' · PA_Agent '+commit.slice(0,7),'末根开盘 '+paTime(a.stamp)+'。'+a.state+'，近端'+paDir[a.direction]+'，背景'+paDir[a.background]+'，惯性'+momentum+'。',position,'支撑 '+(m.supports.map(px).join(' / ')||'—')+'，阻力 '+(m.resistances.map(px).join(' / ')||'—')+'。',...m.breakout_events.map(ev=>paTime(d.candles[ev.trigger_seq-1].stamp)+' '+ev.note+' · '+px(ev.level_price))].join('\n');
  $('paPanel').innerHTML=heading('PA_Agent · '+a.tf,origins+' · 已收盘')+
  '<div class="section paIntro"><div class="flex"><strong class="gold">'+a.state+'</strong>'+space+'<button data-action="why">判断依据 ↗</button></div>'+
  '<div class="facts">'+dir(a.direction)+fact('背景方向',paDir[a.background],paTone(a.background))+fact('近端惯性',momentum)+'</div>'+

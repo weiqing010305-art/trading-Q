@@ -45,8 +45,13 @@ def ensure_dashboard():
 if __name__ == '__main__':
     try:
         ensure_dashboard()
-        if '--check' not in sys.argv:
-            os.startfile(URL + '#flow')
+        if '--dsh' in sys.argv:
+            import dsh_link
+            dsh_link.start()
+            if '--check' not in sys.argv:
+                os.startfile(dsh_link.URL)
+        elif '--check' not in sys.argv:
+            os.startfile(URL + ('?chat=1' if '--chat' in sys.argv else '#flow'))
     except Exception as error:
         if '--check' in sys.argv:
             raise

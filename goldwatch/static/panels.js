@@ -133,7 +133,8 @@ function setupLayout(){
  const menu=document.createElement('div');menu.id='partsMenu';menu.popover='auto';
  $('partsMenu')?.remove();body.append(menu);
  const button=document.createElement('button');button.textContent='布局 ▾';button.popoverTargetElement=menu;
- $('tools').prepend(button);
+ const pen=$('tools').querySelector('[data-c="pen"]');
+ if(pen)pen.before(button);else $('tools').prepend(button);
  button.onclick=()=>{
   const rect=button.getBoundingClientRect();
   menu.style.left=Math.max(4,rect.left)+'px';menu.style.top=rect.bottom+4+'px'
@@ -158,6 +159,7 @@ function setupLayout(){
  if(side)option('右侧分析栏',!state.sideOff,on=>{state.sideOff=!on;if(!on&&!panel&&!S.vol)state.mainOff=false});
  function selectPanel(value){
   const select=$('panelChoice');
+  if(S.page==='flow'&&S.flowKind==='volume'&&value!=='none')value='ticks';
   select.value=value;select.dispatchEvent(new Event('change'))
  }
  option('副图',S.panel!=='none',on=>{

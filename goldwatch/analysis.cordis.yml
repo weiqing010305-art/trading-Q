@@ -1,0 +1,12 @@
+# Start DSH from the directory containing .venv and goldwatch.
+- insert:
+    - id: market-goldwatch
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: goldwatch
+        failOnStartupError: true
+        transport: stdio
+        command: !!js process.cwd() + '/.venv/Scripts/python.exe'
+        args: ['goldwatch/harness_bridge.py', '--analysis']
+        cwd: !!js process.cwd()
+

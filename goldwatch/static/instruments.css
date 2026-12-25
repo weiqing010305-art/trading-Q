@@ -1,0 +1,36 @@
+#marketPicker{max-width:176px;flex:none;white-space:nowrap;overflow:hidden;font-weight:600}
+#marketPicker:before,.searchHead:before{content:"";display:inline-block;width:16px;height:16px;flex:none;background:currentColor;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='black' stroke-width='1.5' fill='none'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m15 15 7 7'/%3E%3C/svg%3E") center/contain}
+#instrumentDialog{padding:0;width:min(760px,94vw);max-width:none;max-height:90dvh;background:var(--panel);overflow:hidden}
+#instrumentDialog[open]{display:flex;flex-direction:column}
+.searchHead,#instrumentGroups{display:flex;align-items:center;gap:8px;padding:16px;border-bottom:1px solid var(--line)}
+.searchHead:before{width:22px;height:22px;color:var(--weak)}
+#instrumentQuery{flex:1;min-width:0;background:transparent;outline:none;border:none;font-size:18px;cursor:text}
+#instrumentClear{font-size:13px;color:var(--weak)}
+#instrumentClose{font-size:24px;color:var(--weak)}
+#instrumentGroups{flex-wrap:wrap;gap:8px;padding:16px}
+#instrumentGroups button{font-size:13px;border-radius:8px;background:var(--raised);color:#d4d4d6}
+#instrumentGroups button[aria-pressed=true]{background:var(--active);color:var(--gold)}
+#instrumentList{overflow:auto;height:min(50dvh,460px);scrollbar-width:thin}
+#instrumentList button{width:100%;display:grid;grid-template-columns:34px minmax(150px,1fr) 1.5fr 95px;gap:10px;text-align:left;padding:12px 20px;border-bottom:1px solid #ffffff09}
+#instrumentList button[aria-selected=true]{background:var(--raised)}
+#instrumentList button:hover{background:#323234}
+#instrumentList i{height:30px;width:30px;display:grid;place-items:center;border-radius:50%;color:var(--ink);background:#343436;font-style:normal}
+#instrumentList b{font:600 15px var(--num)}
+#instrumentList span,#instrumentList b{overflow:hidden;text-overflow:ellipsis}
+#instrumentList small{text-align:right}
+#instrumentList small,#instrumentHint{color:var(--weak)}
+#instrumentHint{border-top:1px solid var(--line);padding:12px 20px;font-size:12px}
+#instrumentExchange{margin:6px 20px;background:var(--panel)}
+#instrumentSheet{grid-column:1/-1;overflow:auto;padding:20px;background:var(--panel)}
+body.instrumentSheet main>:not(#instrumentSheet){display:none!important}
+body.instrumentSheet main{display:block!important}
+#instrumentSheet{height:100%}
+#instrumentSheet h2{font-size:17px;color:var(--gold)}
+#instrumentSheet table{border-collapse:collapse;width:100%;max-width:900px;font-variant-numeric:tabular-nums}
+#instrumentSheet :is(th,td){text-align:right;padding:9px 6px;border-bottom:1px solid var(--line)}
+#instrumentSheet tr>:first-child{text-align:left}
+#instrumentSheet p{color:var(--weak)}
+#barReplay{position:absolute;left:12px;bottom:34px;z-index:8;display:flex;align-items:center;gap:6px;max-width:96%;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px;overflow:auto}
+#barReplay input{min-width:60px;accent-color:var(--gold)}
+#barReplay small{white-space:nowrap}
+@media(max-width:650px){#instrumentList button{padding:8px 12px;grid-template-columns:32px 1fr auto;gap:4px 8px}#instrumentList i{grid-row:span 2}#instrumentList span{grid-column:2;font-size:12px}#instrumentList small{grid-column:3;grid-row:1/3}#instrumentQuery{font-size:14px}#instrumentGroups button{padding:5px 8px}}

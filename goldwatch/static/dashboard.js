@@ -7,7 +7,7 @@ const S={page:'gold',tf:'M15',now:Date.now()/1000,gold:{},depth:[],tape:[],secon
 const historyModes={dim:'历史淡显',detail:'历史详显',recent:'仅看近期'};
 S.historyMode='dim';
 S.layers={pools:true,previous:false,fib:false,sessions:false,
- swings:true,breaks:true,sweeps:true,ifvg:true,breaker:true,unicorn:true,
+ swings:true,breaks:true,sweeps:true,ifvg:true,breaker:true,mitigation:true,unicorn:true,
  premium:false,liquidity:true,fvg:true,ob:true};
 try{
  S.light=localStorage.getItem('goldwatch.light')==='true';
@@ -48,25 +48,13 @@ function notify(msg){
  $('notice').textContent=msg;clearTimeout(S.msgid);
  S.msgid=setTimeout(()=>{$('notice').textContent='';S.msgid=null},8000)
 }
-function updateMarketStatus(){
- const replay=!!S.review,g=S.gold,live=!S.cursor&&!replay&&onlineGold();
- const tag=S.page==='flow'?(S.cursor?'深度回放':live?'实时报价':'最后记录'):
-  replay?'历史回放':live?'MT5 报价':g.rows?.length?'报价停滞':'本地历史';
- $('badge').textContent=S.online||replay?tag:'服务断开';$('badge').className=live?'live':'';
- if(!live&&!replay&&S.rows?.length&&['gold','analysis','pa'].includes(S.page))
-  $('badge').textContent+=' · 末根 '+dt(S.rows.at(-1)[0]).slice(0,16);
- $('mtstatus').innerHTML=dot(live)+(replay?'仅历史数据':live?'MT5 · '+safe(g.symbol):safe(g.msg||'等待 MT5')+' · '+(g.tick?'最后报价':'本地历史'));
- $('depthstatus').innerHTML=replay?'':S.cursor?'深度回放 · '+tm(S.cursor):dot(live&&g.book?.length)+(g.book?.length?'经纪商深度':'暂无深度');
- $('save').textContent=replay?'':g.recordError&&!S.cursor?'记录异常':(S.depth.length?'快照接收 '+tm(S.depth.at(-1)[0]):'无深度快照')+(S.tape.length?' · 逐笔报价 '+tm(S.tape[0][0]/1000):'');
- if(S.review)$('mtstatus').textContent='仅历史记录'
-}
 function btn(k,label,on=false,title=''){
  return '<button type="button" data-c="'+k+'" class="'+(on?'on':'')+'" title="'+title+'" aria-label="'+(title||label.replace(/<[^>]+>/g,''))+'">'+label+'</button>'
 }
 const space='<span class="push"></span>',sep='<span class="sep"></span>';
 function controls(){
  const flow=S.page==='flow', replay=!!S.review;
- const periods=Object.keys(structureSeconds).map(v=>btn(v,v,S.tf===v)).join('');
+ const periods=Object.keys(structureSeconds).filter(tf=>supportedPeriod(S.instrument,tf)).map(v=>btn(v,v,S.tf===v)).join('');
  const panel=panelControl();
  const spans=flow?flowControls():'';
  const charts=spans+sep+
@@ -77,10 +65,19 @@ function controls(){
  '<button type="button" popovertarget="smcMenu">结构图层 ▾</button>'+btn('channel','通道',S.channel)+btn('fvg','FVG',S.fvg)+btn('ob','OB',S.ob);
  const paTools=(usingPA()?btn('paZones','支撑阻力',PA.zones)+btn('paBreak','突破标记',PA.breaks):'');
  $('tools').innerHTML=(flow?charts+sep+btn('cvdLines','CVD 背离',S.cvdLines,'黄线连接背离的两个波峰或波谷，左右各 2 根收盘确认')+btn('bands','密集带',S.bands,'分段累计盘口量最高的价位区间，连接首次和末次出现')+btn('bubbles','气泡',S.bubbles)+btn('deltaProfile','分价 Delta',S.deltaProfile,'按价位汇总买价上调次数减下调次数，绿右红左')+btn('profile','报价分布',S.profile)+btn('csv','导出逐笔',false,'导出最近 150 条原始报价 CSV'):
- btn('pen',icon('pen')+'画线 ▾',S.draw,'画线与测距')+periods+sep+btn('theme',S.light?'白底':'深底',false,'切换黑白 K 线 / 深色 K 线')+paTools+(S.page==='analysis'?layers:'')+btn('ema','EMA 20',S.ema)+(S.page==='analysis'?btn('similar','历史相似形态'):'')+(S.gold.daily?.length===2&&!replay?btn('levels','日内价位',S.levels,'今日开盘、昨日高低'):''))+
+ '<div class="timeframes" role="group" aria-label="K 线周期">'+periods+'</div>'+sep+btn('pen',icon('pen')+'画线 ▾',S.draw,'画线与测距')+sep+btn('theme',S.light?'白底':'深底',false,'切换黑白 K 线 / 深色 K 线')+paTools+(S.page==='analysis'?layers:'')+btn('ema','EMA 20',S.ema)+(S.page==='analysis'?btn('similar','历史相似形态'):'')+(S.gold.daily?.length===2&&!replay?btn('levels','日内价位',S.levels,'今日开盘、昨日高低'):''))+
  space+(flow?'':btn('reset',icon('reset'),false,'恢复视图'))+(S.page==='gold'?'':btn('full',icon('expand'),false,'切换大图 · Esc 退出'));
- const anchor=$('tools').querySelector(flow?'#depthSeconds':'[data-c="D1"]');
- (flow?anchor.parentElement:anchor).after(panel);Studies.controls();setupLayout();
+ const tools=$('tools');
+ const anchor=tools.querySelector(flow?'#depthSeconds':'[data-c="pen"]');
+ (flow?anchor.parentElement:anchor).after(panel);
+ Studies.controls();setupLayout();
+ if(flow&&S.instrument){
+  const tool=k=>$('tools').querySelector('[data-c="'+k+'"]');
+  tool('profile').textContent='量价分布';
+  tool('deltaProfile').title='主动买入量减去主动卖出量';
+  tool('csv').textContent=S.flowKind==='trades'?'导出逐笔':'导出分钟量';
+  tool('csv').title='导出当前已加载的样本'
+ }
  if(S.page==='pa'){
   PA.geometry=S.panel==='candles';
   if(PA.data?.selected&&['frames','candles'].includes(S.panel))paDesk()
@@ -93,6 +90,7 @@ function resetPaging(){
  S.drag=null;S.priceRange=null
 }
 async function earlierBars(){
+ if(S.instrument)return;
  const state=paging,tf=S.tf,replay=!!S.review;
  const live=replay?S.reviewMT:!!S.gold.rows?.length,offset=live?S.offset||0:0;
  const first=(S.baseRows||S.rows)[0]?.[0];
@@ -117,21 +115,24 @@ async function earlierBars(){
 function render(){
  const g=S.gold;
  S.patterns=S.page==='analysis';
- S.baseRows=S.review&&S.forming?[...S.history,S.forming]:!S.review&&g.rows?.length?g.rows:S.history;
+ S.baseRows=S.review&&S.forming?[...S.history,S.forming]:S.instrument&&S.liveBar&&!S.barReplay?
+  [...S.history,S.liveBar]:!S.review&&g.rows?.length?g.rows:S.history;
  S.rows=Studies.custom(S.baseRows);
  if(!S.rows.length){
   $('labBand').replaceChildren();
   for(const span of $('studyLegend').querySelectorAll('span'))span.textContent=''
  }
  if(S.studySet?.rules?.length)Studies.compute();
- updateMarketStatus();if(S.page==='brief')updateBriefStatus();else draw()
+ if(S.page==='brief')updateBriefStatus();else draw()
 }
 const get=async path=>{
- if(pane&&parent.chartRequest&&/^(state|micro|bars|replay)\?/.test(path))return parent.chartRequest(path);
+ if(S.instrument&&path.startsWith('bars?'))return instrumentArchive(path);
+ if(pane&&parent.chartRequest&&/^(state|micro|bars|replay|live|book|trades)\?/.test(path))return parent.chartRequest(path);
  const response=await fetch('/api/'+path,{cache:'no-store',signal:AbortSignal.timeout(12000)});
  if(!response.ok)throw Error(response.status);return response.json()
 };
 async function loadHistory(){
+ if(S.instrument)return refreshInstrument();
  const tf=S.tf,serial=S.serial=(S.serial||0)+1;
  try{
   const data=await get('bars?tf='+tf+'&size=1500');
@@ -150,15 +151,21 @@ function layout(){
  controls();render()
 }
 function switchPage(page,saved=null){
+ if(S.instrument){
+  if(page==='flow'||page==='brief'){S.liveRevision++;S.liveBar=null}
+  if(page==='brief')return showInstrumentSheet(page);
+  if(page==='flow'&&S.barReplay){notify('请先退出逐根回放');return}
+  closeInstrumentSheet()
+ }
  if(S.review&&page==='brief'){notify('回放期间隐藏实时简报');return}
  resetPaging();
  if(page!==S.page)S.customMinutes=0;
- if(page!==S.page&&typeof stopAutoAI==='function')stopAutoAI()
  clearTimeout(B.timer);B.request++;
  S.flowZoom=null;S.drag=null;
  finishDrawing();
  S.full=false;S.page=page;S.mouse=S.submouse=null;S.draw=false;S.pan=0;
  if(saved)restoreChart(saved,page);
+ if(S.instrument&&page==='flow')prepareMarketFlow(saved);
  $('tip').hidden=$('subtip').hidden=true;
  for(const b of $('nav').children)b.classList.toggle('on',b.dataset.v===page);
  if(S.review){
@@ -172,8 +179,10 @@ function switchPage(page,saved=null){
 $('nav').onclick=e=>{if(e.target.dataset.v)switchPage(e.target.dataset.v)};
 $('returnLatest').onclick=()=>{S.pan=0;draw()};
 function switchPeriod(v){
-  if(typeof stopAutoAI==='function')stopAutoAI();
-  resetPaging();finishDrawing();S.tf=v;S.gold={};S.pan=0;S.history=[];
+  if(S.barReplay){notify('请先退出逐根回放再切换周期');return}
+  if(!supportedPeriod(S.instrument,v))v='H1';
+  resetPaging();finishDrawing();S.tf=v;S.gold=S.instrument?{symbol:S.instrument.symbol}:{};S.pan=0;S.history=[];
+  if(S.instrument){S.liveBar=null;S.liveInfo=null;S.liveRevision++}
   if(S.review){S.forming=null;layout();applyReview(S.review);return}
   controls();render();loadHistory()
 }
@@ -191,6 +200,7 @@ function toggle(e){
   if(S.fixedProfile){S.fixedProfile=null;S.selectRange=false}
   else S.selectRange=!S.selectRange
  }
+ else if(v==='marketBook'){showInstrumentSheet('flow');return}
  else if(v==='toggleFoot'){zoomFlow('toggle');return}
  else if(v==='followFoot'){
   if(S.flowZoom)S.flowZoom.first=null;
@@ -203,6 +213,7 @@ function toggle(e){
  else if(['smc','internal','channel'].includes(v))S[v]=!S[v];
  else if(v==='similar'){similarHistory();return}
  else if(v==='csv'){
+  if(S.instrument)return exportMarketFlow();
   if(!S.tape.length){notify('暂无可导出的报价');return}
   const csv=['time_utc8,bid,ask,spread',...S.tape.slice().reverse().map(([t,b,a])=>[dt(t/1000).slice(0,23),b,a,(a-b).toFixed(4)].join(','))];
   const link=document.createElement('a');
@@ -236,7 +247,7 @@ $('tools').onchange=e=>{
  const field=e.target.id;
  if(['priceStep','imbalance'].includes(field)){S[field]=+e.target.value;draw();return}
  if(field==='depthSeconds'){
-  S.depthSeconds=Number(e.target.value);S.flowZoom=null;S.drag=null;S.fill=null;
+  S.depthSeconds=Number(e.target.value);S.flowZoom=S.instrument?marketFlowZoom():null;S.drag=null;S.fill=null;
   S.mouse=S.submouse=null;$('tip').hidden=$('subtip').hidden=true;
   scheduleFootHistory();layout();return
  }
@@ -254,7 +265,7 @@ function drawPointer(){
  const g=S.page==='flow'?S.flowModel:S.axis;
  const time=g?.hover==null?null:S.page==='flow'?g.bars[g.hover]?.time:S.rows[g.start+g.hover]?.[0];
  const mark=S.mouse&&g&&S.mouse.y>=g.top&&S.mouse.y<=g.bottom&&S.mouse.x<g.right&&S.valueAt?S.valueAt(S.mouse.y):null;
- parent.linkChartTime(window,time??null,mark==null?null:+mark.toFixed(2))
+ parent.linkChartTime(window,time??null,mark==null?null:+mark.toFixed(S.precision??2))
 }
 for(const [id,name,tip] of [['price','mouse','tip'],['delta','submouse','subtip']]){
  const el=$(id);
@@ -363,7 +374,7 @@ $('price').oncontextmenu=e=>{
  if(S.page!=='flow'&&!S.volumeOnly)chartContext(e)
 };
 document.onkeydown=e=>{
- if($('studyCenter').open||$('modal').open||$('modelDialog').open||document.body.classList.contains('desktop'))return;
+ if($('instrumentDialog').open||$('studyCenter').open||$('modal').open||$('modelDialog').open||document.body.classList.contains('desktop'))return;
  if(e.key==='Escape'){
   if(S.edit){finishEdit('pointercancel');return}
   if(S.draw||S.measure){finishDrawing();draw();return}
@@ -381,18 +392,14 @@ function dialog(title,html){
  $('close').onclick=()=>$('modal').close();$('modal').showModal()
 }
 $('settings').onclick=()=>showAI('display');
-$('marketPicker').onclick=()=>{
- if(S.review||window.workspaceReplay?.time){notify('请先退出黄金回放再打开多市场');return}
- dialog('多市场看盘','<form id="marketSettings"></form>');
- setupMarket({source:'cn',symbol:'600519'})
-};
+$('marketPicker').onclick=openSymbolSearch;
 function displaySettings(){
- settingsShell('<form id="marketSettings"></form><div class="line"><label>MT5 · '+safe(S.gold.symbol||'XAUUSD')+'</label>'+safe(S.gold.msg||'等待连接')+'</div>'+
- '<p>历史文件沿用 MT5 原始时间。实时图按报价与接收时间差估算整刻钟偏移，目前为 '+(S.offset||0)/3600+' 小时，显示为北京时间。跨季历史可能受夏令时影响。</p><p>快照按本机接收时间记录，逐笔沿用经纪商报价时间，两者可能相差数秒。</p>'+
- '<p>盘口为本机 MT5 的分层报价，逐笔为 Bid / Ask 变动。深度约每秒采样，保存期限可在回放栏的数据设置中调整。默认黄金看盘使用 MT5。切换其他品种会在当前标签页打开多市场图表。</p><p>结构分析使用已收盘 K 线。主结构摆动点需要右侧四根确认，内部结构需要两根。可切换历史标记密度，悬停 K 线查看事件和区域状态。</p><p>滚轮以光标为中心缩放，拖动平移，双击恢复视图。黄金画线在同品种窗口间共享，右键点线编辑，Ctrl+Z 撤销。回放标记与日常画线分开保存。</p>');
- setupMarket();
-};
+ settingsShell('<div class="line"><label>当前标的</label><button id="pickFromSettings">'+safe(marketTitle(S.instrument))+' · 搜索切换</button></div>'+
+ '<p>公开行情每 30 秒刷新，使用已收盘 K 线。请核对来源、周期和末根时间。黄金使用 MT5 或本地历史，盘口与逐笔记录来自经纪商。所有时间按北京时间显示。</p>');
+ $('pickFromSettings').onclick=()=>{$('pickFromSettings').closest('dialog').close();openSymbolSearch()}
+}
 $('alarm').onclick=()=>{
+ if(S.instrument){notify('该提醒使用黄金逐笔报价，请在指标中心设置当前标的的指标预警');return}
  dialog('本地价格提醒','<p>触及目标时在当前看板弹出一次提醒。仅实况有效，关闭页面后清除。</p>'+
  '<div class="line"><label>监测项</label><select id="market"><option value="gold">XAUUSD · Bid</option><option value="spread">XAUUSD · 点差</option></select></div>'+
  '<div class="line"><select id="direction"><option value="1">达到或高于</option><option value="-1">达到或低于</option></select>'+space+'<input id="target" type="number" min="0.01" step="0.01"></div><div class="line"><label for="desktop">同时发送浏览器桌面通知</label><input type="checkbox" id="desktop"></div><p id="alarmNote"></p><div class="flex"><button id="clear">清除</button>'+space+'<button class="on" id="enable">设置提醒</button></div>');
@@ -465,11 +472,12 @@ async function poll(){
   }
   if(!S.review){render();checkAlert()}
  }catch(e){S.online=false;if(!S.review)render()}
- finally{setTimeout(poll,950)}
+ finally{setTimeout(poll,onlineGold()?500:950)}
 }
 
 let requestNo=0;
 async function refreshDepth(force=false){
+ if(S.instrument)return;
  const windowSize=3600;
  const id=++requestNo,end=S.cursor?Math.floor(S.cursor)-1:0;
  const after=force||windowSize>S.loadedWindow?0:Math.max(0,(S.last||0)-30);
@@ -496,9 +504,17 @@ async function monitor(){
 }
 const pane=window.frameElement?.classList.contains('chartFrame');
 const params=new URLSearchParams(location.search);
+S.instrument=parseInstrument(Object.fromEntries(params));
+setInstrumentLabel(S.instrument);
 const initialPage=Array.from($('nav').children).find(b=>b.dataset.v===location.hash.slice(1))?.dataset.v||'gold';
-if(!pane)setInterval(()=>$('clock').textContent=tm(window.workspaceReplay?.time||Date.now()/1000),500);
-if(window===top&&innerWidth>810&&!params.has('single')){
+const chatOnly=window===top&&params.get('chat')==='1';
+if(chatOnly){
+ document.body.classList.add('chatOnly');
+ if(Object.hasOwn(structureSeconds,params.get('tf')))S.tf=params.get('tf');
+ if(!supportedPeriod(S.instrument,S.tf))S.tf='M15';
+ S.page='chat';
+ document.title='金衡 · AI 对话'
+}else if(window===top&&innerWidth>810&&!params.has('single')){
  startDesktop(initialPage)
 }else{
  window.chartState=S;
@@ -515,13 +531,19 @@ if(window===top&&innerWidth>810&&!params.has('single')){
   }
   if(Object.hasOwn(structureSeconds,params.get('tf')))S.tf=params.get('tf')
  }
+ if(!pane&&Object.hasOwn(structureSeconds,params.get('tf')))S.tf=params.get('tf');
+ if(S.instrument)startInstrument();
  new ResizeObserver(draw).observe($('chart'));
  if(!pane)setupTimeline(()=>[{page:S.page}],()=>S);
  if(pane&&parent.workspaceReplay?.time&&initialPage!=='brief'){
   S.page=initialPage;if(frameElement.savedChart)restoreChart(frameElement.savedChart,initialPage);layout();applyReview(parent.workspaceReplay.time)
+ }else if(S.instrument&&initialPage==='brief'){
+  switchPage('gold',pane&&frameElement.savedChart);switchPage(initialPage)
  }else switchPage(initialPage,pane&&frameElement.savedChart);
- poll();monitor()
+ if(!S.instrument){poll();monitor()}
 }
 
-if(!pane&&location.hash==='#replay')workspaceReplay.open();
-setupStudio();
+if(!chatOnly){
+ if(!pane&&location.hash==='#replay')workspaceReplay.open();
+ setupStudio()
+}

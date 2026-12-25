@@ -20,8 +20,14 @@ import model_api
 from feeds import ROOT, Gold, TFS, micro, setup, footprint_history, cvd_prefix
 from replay import replay_bars
 import replay_tools
+from market_hub import Hub
+from overview_quotes import Quotes
+from watch_service import Watch
 
 mt = Gold()
+hub = Hub(mt)
+board_quotes = Quotes()
+watch = Watch(hub)
 PORT = 8876
 URL = f'http://127.0.0.1:{PORT}'
 STOP = ROOT / 'local' / 'stop.request'
@@ -30,10 +36,17 @@ STOP = ROOT / 'local' / 'stop.request'
 @asynccontextmanager
 async def lifespan(app):
     setup()
+    watch.setup()
+    watch.stop.clear()
+    threading.Thread(target=watch.run, name='price-watch', daemon=True).start()
     threading.Thread(target=mt.run, daemon=True).start()
     if '--open' in sys.argv:
         threading.Timer(1, lambda: webbrowser.open(URL)).start()
-    yield
+    try:
+        yield
+    finally:
+        watch.stop.set()
+        watch.event.set()
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
@@ -67,14 +80,62 @@ def bars(tf:str='M15', until:int=0, size:int=Query(650,ge=1,le=2000)):
 
 @app.get('/api/market')
 def market(source: str, symbol: str, tf: str, exchange: str = ''):
-    from markets import market_data
     try:
-        return market_data(source,symbol.strip().upper(),tf,exchange.upper(),mt)
+        from instruments import remember
+        data = hub.read(source,symbol.strip().upper(),tf,exchange.upper())
+        remember(data)
+        return data
     except ValueError as exc:
         raise HTTPException(400,str(exc)[:90]) from None
     except Exception:
         logging.exception('Market snapshot unavailable')
         raise HTTPException(502,'行情源暂不可用，请核对品种、网络及授权') from None
+
+
+@app.get('/api/instruments')
+def instruments(q: str = Query(max_length=32), market: str = 'all'):
+    from instruments import search
+    return search(q.strip(), market)
+
+
+@app.get('/api/live')
+def live_market(feed: str, symbol: str, tf: str, exchange: str=''):
+    from live_market import latest
+    try:
+        from instruments import remember_confirmed
+        data = latest(feed,symbol,tf,stream=True,gold=mt,exchange=exchange)
+        if data['closed']:
+            remember_confirmed(data)
+        return JSONResponse(data, headers={'Cache-Control':'no-store'})
+    except Exception:
+        raise HTTPException(502, '最新行情暂不可用') from None
+
+
+@app.get('/api/trades')
+def market_trades(feed: str, symbol: str, after: str=''):
+    from live_market import trades
+    try:
+        return JSONResponse(trades(feed,symbol,after,stream=True), headers={'Cache-Control':'no-store'})
+    except Exception:
+        raise HTTPException(502, '逐笔成交暂不可用') from None
+
+
+@app.get('/api/book')
+def market_book(feed: str, symbol: str, include_tape: bool=True):
+    from instruments import book
+    try:
+        return book(feed, symbol, include_tape)
+    except Exception:
+        raise HTTPException(502, '当前盘口暂不可用') from None
+
+
+@app.get('/api/market-pa')
+def market_pa(tf: str, stamp: int, feed: str, symbol: str, exchange: str = ''):
+    from instruments import diagnosis
+    try:
+        return diagnosis(tf, stamp, feed, symbol, exchange)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
 
 
 @app.get('/api/older')
@@ -181,6 +242,26 @@ def health():
     return dict(app='goldwatch', pid=os.getpid())
 
 
+@app.get('/api/overview')
+def overview(tf: str = Query('D1', pattern='^(D1|M15)$'), refresh: bool = True):
+    board = hub.overview(tf, refresh)
+    return board_quotes.apply(board,mt) if refresh else board
+
+
+@app.get('/api/watch')
+def watch_status():
+    return JSONResponse(watch.summary(), headers={'Cache-Control':'no-store'})
+
+
+@app.post('/api/watch')
+def change_watch(request: Request, body: dict = Body(...)):
+    local_ui(request)
+    try:
+        return watch.change(body)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from None
+
+
 @app.exception_handler(model_api.ModelError)
 async def model_failure(request, exc):
     return JSONResponse({'detail':str(exc)},status_code=400)
@@ -198,6 +279,82 @@ def model_status():
     from pa_llm import analysis
     return JSONResponse(dict(config=model_api.settings(),job=analysis.status(),ict=True),
                         headers={'Cache-Control':'no-store'})
+
+
+def resolve_analysis(payload, *, allow_replay=False):
+    from market_context import latest_report
+    tf,source=payload.get('tf','M15'),payload.get('source')
+    if tf not in TFS:
+        raise HTTPException(400,'周期无效。')
+    if source=='direct':
+        try:
+            return latest_report(mt,hub,bars,tf,payload.get('feed','mt5'),
+                                 payload.get('symbol','XAUUSD'),payload.get('exchange',''))
+        except ValueError as exc:
+            raise HTTPException(409,str(exc)[:110]) from None
+        except Exception:
+            raise HTTPException(502,'后台行情暂不可用，请检查数据源。') from None
+    ts,offset=payload.get('stamp'),payload.get('offset',0)
+    if type(ts)!=int or type(offset)!=int or abs(offset)>50400:
+        raise HTTPException(400,'快照无效。')
+    if source=='market':
+        fields=[payload.get(k,'') for k in ('feed','symbol','exchange')]
+        if not all(isinstance(v,str) for v in fields):
+            raise HTTPException(400,'标的无效。')
+        result=market_pa(tf,ts,*fields)
+    elif source in ('mt5','archive') or source=='replay' and allow_replay:
+        result=pa(tf,ts,source)
+        if source=='mt5' and mt.history.offset is not None and mt.history.offset!=offset:
+            raise HTTPException(409,'MT5 时间校准已变化，请刷新。')
+    else:
+        raise HTTPException(400,'请先退出回放。')
+    if not result['selected'] or result['selected']['summary']['close']!=payload.get('close'):
+        raise HTTPException(409,'快照已变化，请重新选择。')
+    return result,offset if source=='mt5' else 0,payload.get('structure')
+
+
+def read_evidence(result,offset,raw):
+    from pa_llm import snapshot
+    from ict_knowledge import structure
+    from market_context import footprint
+    context=snapshot(result,offset)
+    return dict(structure=structure(raw,context),footprint=footprint(result,offset),
+                market=context['market'],evidence=context['evidence'],stale=result.get('stale',False))
+
+
+@app.get('/api/ai/context')
+def market_context(tf: str='M15', feed: str='mt5', symbol: str='XAUUSD', exchange: str=''):
+    import dsh_link
+    result,offset,raw=resolve_analysis(dict(source='direct',tf=tf,feed=feed,symbol=symbol,exchange=exchange))
+    evidence=read_evidence(result,offset,raw)
+    data=dsh_link.describe(result,offset,False,evidence)
+    return JSONResponse(data,headers={'Cache-Control':'no-store'})
+
+
+@app.post('/api/ai/dsh')
+def connect_dsh(request: Request, payload: dict = Body(...)):
+    local_ui(request)
+    import dsh_link
+    result,offset,raw=resolve_analysis(payload)
+    evidence=read_evidence(result,offset,raw)
+    try:
+        dsh_link.start()
+    except ValueError as exc:
+        raise HTTPException(503,str(exc)) from None
+    except OSError:
+        raise HTTPException(503,'无法启动 DSH，请检查本机安装。') from None
+    live = payload.get('live') is True and result['source']!='archive'
+    key = dsh_link.pin(result,offset,live,evidence)
+    return dict(id=key,url=dsh_link.URL,live=live,stamp=result['stamp']-offset)
+
+
+@app.get('/api/ai/dsh/chart/{key}')
+def dsh_chart(key: str):
+    import dsh_link
+    try:
+        return JSONResponse(dsh_link.chart(key,mt),headers={'Cache-Control':'no-store'})
+    except ValueError:
+        raise HTTPException(404,'图表不存在或已过期。') from None
 
 
 @app.post('/api/ai/config')
@@ -278,16 +435,16 @@ def model_start(request: Request, payload: dict = Body(...)):
         return analysis.start(None,0,'',False,'',question.strip(),payload.get('run'))
     if payload.get('action')!='analyze' or not payload.get('base'):
         raise HTTPException(400,'请选择模型。')
-    tf,ts,source=payload.get('tf'),payload.get('stamp'),payload.get('source')
-    offset=payload.get('offset',0)
-    if type(ts)!=int or type(offset)!=int or abs(offset)>50400 or not isinstance(tf,str):
-        raise HTTPException(400,'快照时间无效。')
-    result=pa(tf,ts,source)
-    if not result['selected'] or result['selected']['summary']['close']!=payload.get('close'):
-        raise HTTPException(409,'快照已变化，请重新选择。')
-    return analysis.start(result,offset if source=='mt5' else 0,payload.get('provider'),
-                          payload.get('full') is True,payload.get('model'),base=payload['base'],
-                          mode=payload.get('mode','pa'),structure=payload.get('structure'))
+    if payload.get('mode')!='dual' or payload.get('full') is not True:
+        raise HTTPException(400,'只支持双体系验证扩展模式，请刷新页面。')
+    opening=payload.get('question','')
+    if not isinstance(opening,str) or not 0<len(opening.strip())<=600:
+        raise HTTPException(400,'请输入 1 至 600 字的问题。')
+    result,offset,raw=resolve_analysis(payload,allow_replay=True)
+    if payload.get('source')=='direct' and (result.get('stale') or result['source']=='archive'):
+        raise HTTPException(409,'最新行情未就绪，未提交付费请求。可在历史图表中指定快照。')
+    return analysis.start(result,offset,payload.get('provider'),True,payload.get('model'),
+                          base=payload['base'],mode='dual',structure=raw,opening=opening.strip())
 
 
 @app.get('/api/pa')

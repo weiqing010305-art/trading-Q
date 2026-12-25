@@ -1,15 +1,30 @@
 'use strict';
-// Every observation is a broker quote. The two columns are bid down/up ticks.
+// MT5 counts bid moves. Market frames carry taker size or neutral M1 volume.
+function flowNumber(n,detail=false){
+ if(n==null)return '—';
+ if(!S.flowKind)return String(n);
+ if(!n)return '0';
+ if(detail)return String(+n.toPrecision(10));
+ for(const [limit,suffix] of [[1e9,'B'],[1e6,'M'],[1e3,'k']]){
+  if(Math.abs(n)>=limit)return +((n/limit).toPrecision(3))+suffix
+ }
+ return Math.abs(n)<.0001?n.toExponential(1):String(+n.toPrecision(3))
+}
+function flowBin(p,step){
+ return S.flowKind?Math.floor(p*100/step+1e-7):Math.floor(Math.round(p*100)/step)
+}
 function periodLabel(n){
  return !n?'自动':n<60?n+'秒':n<3600?n/60+'m':n/3600+'h'
 }
 function flowControls(){
  const select=(id,label,options,format)=>'<label class="muted">'+label+' <select id="'+id+'" aria-label="'+label+'">'+
   options.map(n=>'<option value="'+n+'" '+(S[id]===n?'selected':'')+'>'+format(n)+'</option>').join('')+'</select></label>';
- return btn('toggleFoot','查看足迹',false,'在报价足迹与市场深度之间切换')+select('depthSeconds','每列',[1,3,5,10,30,60,180,300,900,1800,3600],periodLabel)+
+ const volume=S.flowKind==='volume';
+ return btn('toggleFoot','查看足迹',false,'切换分价数字和走势图')+select('depthSeconds','每列',volume?[60,180,300,900,1800,3600]:[1,3,5,10,30,60,180,300,900,1800,3600],periodLabel)+
+  (S.instrument&&['cn','okx','swap'].includes(S.instrument.source)?btn('marketBook','盘口明细'):'')+
   btn('followFoot','跟随最新',false,'跟随当前时间末列')+btn('dom','DOM',S.dom,'按最右侧实际快照查看报价阶梯')+
   btn('heat','热图',S.heat)+btn('changes','档位变化',S.changes,'对比相邻秒快照，仅代表显示量变化')+
-  select('priceStep','每格',[0,10,20,50,100],n=>n?(n/100).toFixed(2):'自动')+
+  select('priceStep','每格',S.flowKind?[0,.0001,.01,.1,1,10,50,100,500,1000,5000]:[0,10,20,50,100],n=>n?S.flowKind?String(n/100):(n/100).toFixed(2):'自动')+
   select('imbalance','对角失衡',[0,2,3,5],n=>n?n*100+'%':'关闭')+btn('ranges','失衡延伸',S.ranges!==false,'连续三档失衡延伸至首次回测或断档')+btn('summary','柱底 Δ',S.summary,'按逐笔顺序显示柱内累计 Δ，只有汇总时显示极值线和色柱')+
   btn('pocLine','POC 延伸',S.pocLine)+btn('selectRange',S.fixedProfile?'清除选区':'区间分布',S.selectRange||S.fixedProfile,'点击后拖动框选统计时间')+'<small id="footStatus"></small>'
 }
@@ -27,6 +42,7 @@ function historyRange(){
  return {start,stop,period,until:Math.min(end,start+count*period)}
 }
 function scheduleFootHistory(){
+ if(S.instrument)return;
  clearTimeout(S.footTimer);
  loadFootHistory();
  S.footTimer=setTimeout(checkFootFill,180)
@@ -54,6 +70,7 @@ async function checkFootFill(){
 // Keep completed bars on screen while filling adjacent ranges. Each request
 // belongs to one period and replay session, even if it finishes out of order.
 async function loadFootHistory(){
+ if(S.instrument)return;
  if(S.page!=='flow'||!S.last)return;
  const {start,period,until}=historyRange();
  const limit=Math.ceil((flowRange()[1]-3600)/period)*period;
@@ -126,15 +143,15 @@ function flowBuckets(moves,start,end,seconds,increment,history=[]){
    b.count+=n;b.delta+=up-down;
   }
  }
- for(const [t,p,dir] of moves){
+ for(const [t,p,dir,weight=1] of moves){
   if(t<start||t>=end)continue;
-  const b=bars[Math.floor((t-first)/seconds)],k=Math.floor(Math.round(p*100)/increment);
+  const b=bars[Math.floor((t-first)/seconds)],k=flowBin(p,increment);
   if(!b.count){b.open=b.high=b.low=p}
   b.high=Math.max(b.high,p);b.low=Math.min(b.low,p);b.close=p;
-  b.count++;b.delta+=dir;b.path?.push(b.delta);b.minDelta=Math.min(b.minDelta,b.delta);b.maxDelta=Math.max(b.maxDelta,b.delta);
+  b.count+=weight;b.delta+=dir*weight;b.path?.push(b.delta);b.minDelta=Math.min(b.minDelta,b.delta);b.maxDelta=Math.max(b.maxDelta,b.delta);
   if(!b.rows.has(k))b.rows.set(k,{down:0,up:0,flat:0,n:0});
   const row=b.rows.get(k);
-  row[dir>0?'up':dir<0?'down':'flat']++;row.n++;
+  row[dir>0?'up':dir<0?'down':'flat']+=weight;row.n+=weight;
  }
  // Aggregate the same rows for both profiles, including historical backfill.
  const profile=new Map(),deltas=new Map();
@@ -193,7 +210,7 @@ function zoomFlow(factor){
 }
 function syncFlowTools(g){
  const tools=$('tools'),find=key=>tools.querySelector('[data-c="'+key+'"]');
- const toggle=find('toggleFoot'),label=g.foot?'查看深度':'查看足迹';
+ const toggle=find('toggleFoot'),label=S.flowKind==='volume'?(g.foot?'查看走势':'量价分布'):g.foot?'查看深度':'查看足迹';
  if(toggle.textContent!==label)toggle.textContent=label;
  toggle.setAttribute('aria-label',label);
  for(const key of ['bands','heat','changes'])find(key).disabled=g.foot;
@@ -201,6 +218,11 @@ function syncFlowTools(g){
  for(const key of ['priceStep','imbalance'])$(key).parentElement.hidden=!g.foot;
  for(const key of ['pocLine','summary','ranges'])find(key).hidden=!g.foot;
  for(const key of ['heat','changes','bands','dom'])find(key).hidden=g.foot;
+ if(S.flowKind==='volume'){
+  $('imbalance').parentElement.hidden=true;
+  for(const key of ['ranges','summary','cvdLines','bubbles','deltaProfile'])find(key).hidden=true;
+  if(S.instrument.source!=='cn')for(const key of ['dom','heat','changes','bands'])find(key).hidden=true
+ }
  find('zoomReset').disabled=!S.flowZoom;
  find('zoomOut').disabled=g.count>=maxFlowCount(g);
  find('followFoot').classList.toggle('on',(!S.cursor||S.review)&&g.first===g.latest);
@@ -225,7 +247,7 @@ function depthClusters(snaps,block,increment){
   previous=t;
   sides.forEach((levels,side)=>{
    for(const [p,q] of levels){
-    const k=Math.floor(Math.round(p*100)/increment),map=group[side];
+    const k=flowBin(p,increment),map=group[side];
     if(!map.has(k))map.set(k,{side,center:(k+.5)*increment/100,first:t,hits:0,total:0});
     const z=map.get(k);
     if(z.last!==t)z.hits++;
@@ -371,14 +393,14 @@ function drawFootprint(ctx,g,numbers){
  const dy=y(0)-y(increment/100),w=Math.min(82,dx*.92);
  bars.forEach((b,i)=>{
   if(!b.count)return;
-  const xx=x(i),high=Math.floor(Math.round(b.high*100)/increment),low=Math.floor(Math.round(b.low*100)/increment);
+  const xx=x(i),high=flowBin(b.high,increment),low=flowBin(b.low,increment);
   const yy=y((high+1)*increment/100),height=(high-low+1)*dy;
   const up=b.close>=b.open,col=up?'#54ca64':'#ff6049';
   const max=Math.max(...Array.from(b.rows.values(),r=>r.n));
   if(!numbers)box(xx-w/2,yy,w,height,up?'#164121d9':'#531e1bd9');
   for(const [k,r] of b.rows){
    const top=y((k+1)*increment/100),mid=top+dy/2,poc=r.n===max;
-   const closed=k===Math.floor(Math.round(b.close*100)/increment);
+   const closed=k===flowBin(b.close,increment);
    const emphasis=b.imb?.get(k);
    if(numbers&&dy<9)continue;
    if(!numbers){
@@ -392,16 +414,17 @@ function drawFootprint(ctx,g,numbers){
     }
     continue
    }
-   const size=Math.max(8,Math.min(13,dy-2,Math.floor((w/2-2)/(.61*String(Math.max(r.down,r.up)).length))));
+   const size=Math.max(8,Math.min(13,dy-2,Math.floor((w/2-2)/(.61*Math.max(flowNumber(r.down).length,flowNumber(r.up).length)))));
    const color=poc?'#131417':'#f7f8fb';
-   text(String(r.down),xx-w/4,mid,emphasis?.includes(-1)?'#fff':color,'center',size);
-   text(String(r.up),xx+w/4,mid,emphasis?.includes(1)?'#fff':color,'center',size)
+   if(S.flowKind==='volume'){text(flowNumber(r.n),xx,mid,color,'center',size);continue}
+   text(flowNumber(r.down),xx-w/4,mid,emphasis?.includes(-1)?'#fff':color,'center',size);
+   text(flowNumber(r.up),xx+w/4,mid,emphasis?.includes(1)?'#fff':color,'center',size)
   }
   if(!numbers)return;
-  line(xx,yy,xx,yy+height,'#ffffff55',1);
+  if(S.flowKind!=='volume')line(xx,yy,xx,yy+height,'#ffffff55',1);
   c.strokeStyle=col;c.lineWidth=1.3;c.strokeRect(xx-w/2,yy,w,height);
-  if(!S.summary)text(String(b.count),xx,yy-10,'#e4e6ec','center',12);
-  if(!S.summary||ctx.H<120)text((b.delta>0?'+':'')+b.delta,xx,yy+height+10,b.delta>0?'#65e17b':b.delta<0?'#ff7363':INK,'center',12)
+  if(!S.summary)text(flowNumber(b.count),xx,yy-10,'#e4e6ec','center',12);
+  if(S.flowKind!=='volume'&&(!S.summary||ctx.H<120))text((b.delta>0?'+':'')+flowNumber(b.delta),xx,yy+height+10,b.delta>0?'#65e17b':b.delta<0?'#ff7363':INK,'center',12)
  })
 }
 function drawProfile(ctx,g,last){
@@ -427,7 +450,7 @@ function drawProfile(ctx,g,last){
   line(zero,top,zero,bottom,'#a5b4c4aa',1);
   if(g.right>165)text(deltaWidth<46?'Δ':'Delta',zero,16,'#c6c7d1','center',11)
  }
- if(profileWidth&&axis>375)text('报价次数',axis-2,16,'#c6c7d1','right',11)
+ if(profileWidth&&axis>375)text(S.flowKind?'成交量':'报价次数',axis-2,16,'#c6c7d1','right',11)
 }
 function heatView(ctx){
  const {W,H,c,text,line,box}=ctx;
@@ -439,7 +462,7 @@ function heatView(ctx){
  const stats=foot&&S.summary&&H>=120?clamp(Math.round(H*.22),44,68):0;
  const top=H<225?29:39,bottom=Math.max(top+10,H-29-stats);
  const cache=S.footHistory;
- const boundary=Math.ceil((flowRange()[1]-3600)/seconds)*seconds;
+ const boundary=S.flowKind?start:Math.ceil((flowRange()[1]-3600)/seconds)*seconds;
  const history=[],snaps=[];
  if(cache?.period===seconds)for(let t=start;t<Math.min(boundary,end);t+=seconds){
   const b=cache.rows.has(t)?cache.rows.get(t):cache.prior?.get(t);
@@ -462,10 +485,14 @@ function heatView(ctx){
   const note=loading?' · 回补中':S.fill?.failed?' · 回补失败':S.fill?.ready===false&&!occupied.size?' · 未连接历史源':'';
   const status=$('footStatus');
   const bookNote=foot?'':snaps.length?' · 盘口 '+snaps.length+' 帧':' · 无盘口快照';
-  status.textContent='报价 '+occupied.size+'/'+g.count+' 列'+bookNote+note;
-  status.title=dt(start).slice(0,16)+' 至 '+dt(end).slice(0,16)+'，有报价的列可能只覆盖部分时段'
+  status.textContent=(S.flowKind?'样本 ':'报价 ')+occupied.size+'/'+g.count+' 列'+bookNote+note;
+  status.title=dt(start).slice(0,16)+' 至 '+dt(end).slice(0,16)+'，可能只覆盖部分时段'
  }
  if(!Number.isFinite(lo)){
+  if(S.flowKind){
+   $('hint').textContent=S.marketFlow.error?'数据源暂不可用，自动重试中':S.moves.length?'此时段暂无样本，点击「跟随最新」返回':'正在读取 '+S.instrument.symbol+' 行情…';
+   $('tip').hidden=true;return
+  }
   const range=(name,a,b)=>a&&b?name+' '+dt(a).slice(5,16)+' 至 '+dt(b).slice(5,16)+'（有间断）':name+' 暂无记录';
   const empty=['此时段没有逐笔报价'+(foot?'':'或盘口快照'),
    range('本机报价',S.firstTick,S.latestTick),range('本机盘口',S.firstBook,S.latest),
@@ -474,9 +501,11 @@ function heatView(ctx){
   $('hint').textContent=S.fill?.pending&&S.fill.ready?'正在从 MT5 回补逐笔报价…':cache?.failed?'扩展历史读取失败':cache&&!cache.ready?'正在读取本地足迹…':empty.join('\n');
   $('tip').hidden=true;return
  }
- const span=Math.max(.1,hi-lo);
+ const span=Math.max(S.flowKind?10**-(S.precision??2)*4:.1,hi-lo);
+ if(S.flowKind&&span>hi-lo){const mid=(lo+hi)/2;lo=mid-span/2;hi=mid+span/2}
  const pad=span*(foot?Math.max(.1,17/Math.max(80,bottom-top-34)):.08);
- const increment=foot&&S.priceStep||Math.max(1,Math.ceil(100*(span+2*pad)*(foot?15:4)/(bottom-top)));
+ const autoStep=S.flowKind?100*Math.max(10**-(S.precision??2),stepFor(span+2*pad,(bottom-top)/(foot?17:4))):Math.max(1,Math.ceil(100*(span+2*pad)*(foot?15:4)/(bottom-top)));
+ const increment=foot&&S.priceStep||autoStep;
  const modelKey=[start,end,seconds,increment,cache?.rows.size,S.imbalance].join('/');
  if(!S.bucketCache||S.bucketCache.key!==modelKey||S.bucketCache.moves!==S.moves||S.bucketCache.history!==cache){
   const model=flowBuckets(moves,start,end,seconds,increment,history);
@@ -521,13 +550,13 @@ function heatView(ctx){
  if(stats)paintSummary(ctx,g,stats);
  if(g.domWidth)paintDom(ctx,g,snaps);
  tag(last,'#ecc949');
- text(foot?'报价足迹   ↓ 下调  |  上调 ↑':'市场深度   卖盘 / 买盘',10,16,'#f1f2f6','left',13);
- if(right>420)text((seconds>=60?periodLabel(seconds):seconds+' 秒')+' / 列  ·  '+(foot?px(increment/100)+' 美元 / 格':snaps.length+' 帧'),234,16,INK);
+ text(marketFlowCaption(g),10,16,'#f1f2f6','left',13);
+ if(right>420)text((seconds>=60?periodLabel(seconds):seconds+' 秒')+' / 列  ·  '+(foot?S.flowKind?flowNumber(increment/100)+' / 格':px(increment/100)+' 美元 / 格':snaps.length+' 帧'),234,16,INK);
  if(right>690){
   if(foot)text(cache?.failed?'扩展历史读取失败':cache&&!cache.ready?'读取历史中…':dx<numberWidth?'放大查看数字':y(0)-y(increment/100)<9?'档位密集 · 悬停读数':'灰底 POC · 亮边 连续失衡',470,16,'#d3c3ac');
   else{
    text('EMA 20',470,16,'#ff7fba');
-   if(S.bubbles){text('● 上调偏多',546,16,'#53dbe0');text('● 下调偏多',640,16,'#fa7d84')}
+   if(S.bubbles){text(S.flowKind?'● 主买偏多':'● 上调偏多',546,16,'#53dbe0');text(S.flowKind?'● 主卖偏多':'● 下调偏多',640,16,'#fa7d84')}
   }
  }
  if(right>940||foot&&right>830){
@@ -555,7 +584,7 @@ function heatView(ctx){
   const b=bars[g.hover];
   line(x(g.hover),top,x(g.hover),bottom,'#82909e',.8,[4,4]);
   tooltip('tip',pos,[dt(b.time).slice(5,19),...(b.count?
-   ['报价 Δ  '+b.delta,'最大 Δ  '+(b.maxDelta??'—'),'最小 Δ  '+(b.minDelta??'—')]:['无报价'])]);
+   [(S.flowKind?'成交':'报价')+' Δ  '+flowNumber(b.delta,true),'最大 Δ  '+flowNumber(b.maxDelta,true),'最小 Δ  '+flowNumber(b.minDelta,true)]:['无数据'])]);
   const tip=$('tip');
   tip.style.top=Math.max(2,bottom-tip.offsetHeight-4)+'px';
   return
@@ -567,12 +596,16 @@ function heatView(ctx){
  const bin=px(key*increment/100)+' – '+px((key+1)*increment/100);
  if(pos.x<right+6){
   const r=bars[g.hover]?.rows.get(key);
+  if(S.flowKind&&r){
+   tooltip('tip',pos,[bin,...(S.flowKind==='trades'?['主动卖 '+flowNumber(r.down,true),'主动买 '+flowNumber(r.up,true),'Δ '+flowNumber(r.up-r.down,true)]:['分钟量 '+flowNumber(r.n,true)])]);return
+  }
   if(foot&&r&&y(0)-y(increment/100)<9){
    tooltip('tip',pos,[bin,'下调 '+r.down+' · 上调 '+r.up+' · 平 '+r.flat])
   }
   return
  }
  const delta=g.deltas.get(key);
+ if(S.flowKind){tooltip('tip',pos,[bin,'量 '+flowNumber(g.profile.get(key),true),...(S.flowKind==='volume'?[]:['成交 Δ '+flowNumber(delta,true)])]);return}
  tooltip('tip',pos,delta==null?[bin,'暂无报价']:[bin,'报价 Delta '+(delta>0?'+':'')+delta,'报价次数 '+g.profile.get(key)])
 }
 function cvdDay(t){
@@ -656,6 +689,7 @@ function drawCvd(ctx,g){
 }
 function flowDelta(ctx){
  const {H,W,line,box,text}=ctx,g=S.flowModel;
+ if(S.flowKind)return marketFlowSub(ctx,g);
  if(S.panel==='cvd')return drawCvd(ctx,g);
  const counts=S.panel==='ticks',zero=counts?H-6:(H+20)/2;
  text(counts?'报价次数':'买价净变动次数  ·  上调 − 下调',12,14,'#dddfe7');
@@ -777,7 +811,7 @@ function paintSummary(ctx,g,height){
    }
    box(lastX-1.5,lastY-1.5,3,3,color)
   }
-  const number=(n,y,ink,font)=>text(String(n??'—'),label,y,n==null?INK:ink,'center',font);
+  const number=(n,y,ink,font)=>text(flowNumber(n),label,y,n==null?INK:ink,'center',font);
   number(b.maxDelta,mid-step,'#94c9c2',size);
   number(v,mid,color,size+1);
   number(b.minDelta,mid+step,'#d8a8b2',size)

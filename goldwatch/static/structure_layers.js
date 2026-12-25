@@ -222,6 +222,7 @@ function showLayerState(m,start,count,y,top,bot){
   premium:!S.layers.premium?'Premium / Discount':range?'EQ '+px(range.mid):'等待完整区间',
   ifvg:S.layers.ifvg?flips('IFVG'):'IFVG',
   unicorn:S.layers.unicorn?flips('Unicorn'):'BB ∩ FVG',
+  mitigation:S.layers.mitigation?flips('MB'):'最近 1 个',
   breaker:S.layers.breaker?flips('BB'):'BB',
   liquidity:S.layers.liquidity?totals(groups.map(g=>g.price)):'BSL / SSL',
   swings:'HH · HL · LH · LL',breaks:'BOS · CHoCH',sweeps:'扫取 · 回踩',

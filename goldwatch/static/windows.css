@@ -5,11 +5,10 @@ body.noPanelHead:not(.full) #work{grid-template-rows:42px minmax(0,1fr) 24%}
 body.noPanel.noPanelHead:not(.full) #work{grid-template-rows:42px minmax(0,1fr)}
 body.noPanel.keepPlayback:not(.full) #work{grid-template-rows:42px minmax(0,1fr) 40px}
 /* Keep the dashboard palette and scope all layout changes to the desktop. */
-body.desktop{display:grid;height:100dvh;min-height:0;overflow:hidden;grid-template-rows:50px minmax(0,1fr) 34px 28px;grid-template-columns:minmax(0,1fr)}
-.desktop>main,.desktop [hidden],.inWindow>header,.inWindow>footer{display:none}
-.desktop>header,.desktop>footer{min-width:0;white-space:nowrap;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
+body.desktop{display:grid;height:100dvh;min-height:0;overflow:hidden;grid-template-rows:50px minmax(0,1fr) 34px;grid-template-columns:minmax(0,1fr)}
+.desktop>main,.desktop [hidden],.inWindow>header{display:none}
+.desktop>header{min-width:0;white-space:nowrap;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}
 .desktop>header{height:auto;gap:9px}
-.desktop>footer{min-height:0;padding:0 12px}
 .desktop #nav{gap:4px;margin:0;overflow-x:auto;scrollbar-width:thin}
 .desktop #nav button{flex:none;font-size:14px;padding:0 9px}
 #windowTools{display:flex;align-items:center;border-left:1px solid var(--line);padding-left:7px;font-size:13px}
@@ -28,7 +27,7 @@ body.desktop{display:grid;height:100dvh;min-height:0;overflow:hidden;grid-templa
 #returnLatest[hidden]{display:none}
 .desktop #nav{flex-shrink:0}
 @media(max-width:1080px){.desktop #windowTools button{padding:5px}.desktop>header{gap:4px;padding:0 7px}.desktop .brand{display:none}}
-@media(max-width:1260px){.desktop .bj,.desktop #clock{display:none}.desktop #nav button{padding:0 5px}.desktop .brand{padding-right:8px}}
+@media(max-width:1260px){.desktop #nav button{padding:0 5px}.desktop .brand{padding-right:8px}}
 #stage{position:relative;overflow:hidden;min-height:0}
 #emptyWindow{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border:1px solid var(--line)}
 .chartWindow{position:absolute;display:grid;grid-template-rows:30px minmax(0,1fr);border:1px solid var(--line);background:var(--bg)}
@@ -69,18 +68,17 @@ body.inWindow{height:100dvh;min-height:0;display:grid;grid-template-rows:minmax(
  .inWindow #insights,.inWindow #paPanel{overflow:visible}
 }
 @media(max-width:1160px){
- .desktop .bj,.desktop #clock{display:none}
  .desktop .brand{padding-right:10px;font-size:18px}
  .desktop #nav button{font-size:13px;padding:0 6px}
 }
 @media(max-width:810px){
- .desktop #badge,.desktop .brand{display:none}
+ .desktop .brand{display:none}
  .desktop>header{gap:2px}
  .desktop #nav{flex:1}
 }
 
-body.desktop.timelineOpen{grid-template-rows:50px 44px minmax(0,1fr) 34px 28px}
-body.timelineOpen:not(.desktop){grid-template-rows:50px 44px minmax(0,1fr) 28px}
+body.desktop.timelineOpen{grid-template-rows:50px 44px minmax(0,1fr) 34px}
+body.timelineOpen:not(.desktop){grid-template-rows:50px 44px minmax(0,1fr)}
 #replayMode{flex:none;color:var(--gold);border:1px solid #604c2c}
 #timeline:not([hidden]){display:flex;gap:8px;align-items:center;padding:0 12px;white-space:nowrap;overflow-x:auto;scrollbar-width:thin;background:#101720;border-bottom:1px solid #604c2c;font-size:13px}
 #timeline>*{flex:none}
@@ -94,5 +92,4 @@ body.timelineOpen:not(.desktop){grid-template-rows:50px 44px minmax(0,1fr) 28px}
 .chartWindow.blockedFrame:after{content:attr(data-message);position:absolute;inset:32px 0 0;display:grid;place-items:center;color:var(--weak)}
 body.replaying #nav [data-v=brief]{opacity:.45}
 body.replaying #work [data-c=latest]{display:none}
-body.replaying #clock,body.replaying .bj{display:none}
 @media(max-width:950px){#timeline{min-height:44px}body:not(.desktop)>header{overflow-x:auto}body:not(.desktop) #nav{flex-shrink:0}}

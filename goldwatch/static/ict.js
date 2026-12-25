@@ -2,6 +2,17 @@
 // 此模块只接收已收盘前缀。所有 index 均为确认棒，source 为原区域确认棒。
 const ICT_RULES={inversionMargin:.10,breakerWindow:5,mergeATR:.2,perSide:3};
 
+// 只看击穿时已确认的摆动。原多头 OB 要出现更低的高点，空头则反之。
+function failedSwing(rows,pivots,z,broken){
+ const high=z.up,field=high?2:3,dir=high?1:-1;
+ const last=pivots.findLast(p=>p.high===high&&p.confirmed<=broken);
+ if(!last||last.index<=z.index)return false;
+ const prior=pivots.findLast(p=>p.high===high&&p.index<last.index);
+ if(!prior||prior.index<z.index||dir*(last.p-prior.p)>=0)return false;
+ for(let i=prior.index+1;i<=broken;i++)if(dir*(rows[i][field]-prior.p)>0)return false;
+ return true
+}
+
 function reverseZones(rows,m){
  const result=[],events=m.events;
  const changes=events.filter(e=>e.name==='CHoCH');
@@ -20,15 +31,18 @@ function reverseZones(rows,m){
   if(!gap){
    // 多头 OB 转空需扫高，空头 OB 转多需扫低。首次击穿后不重复尝试。
    sweep=sweeps.findLast(e=>e.up===up&&e.index>z.index&&e.index<=broken)?.index;
-   if(sweep==null)continue;
-   const shift=changes.findLast(e=>e.index<=broken);
-   const event=shift?.up===up&&shift.index>z.index?shift:changes.find(e=>e.index>broken);
-   if(!event||event.up!==up||Math.abs(event.index-broken)>ICT_RULES.breakerWindow)continue;
-   change=event.index;
-   index=Math.max(change,broken);
-   if(rows.slice(broken+1,index+1).some(b=>dir*(b[4]-near)<0))continue
+   if(sweep==null){
+    if(!failedSwing(rows,m.pivots||[],z,broken))continue
+   }else{
+    const shift=changes.findLast(e=>e.index<=broken);
+    const event=shift?.up===up&&shift.index>z.index?shift:changes.find(e=>e.index>broken);
+    if(!event||event.up!==up||Math.abs(event.index-broken)>ICT_RULES.breakerWindow)continue;
+    change=event.index;
+    index=Math.max(change,broken);
+    if(rows.slice(broken+1,index+1).some(b=>dir*(b[4]-near)<0))continue
+   }
   }
-  const zone={name:gap?'IFVG':'BB',up,top:z.top,bottom:z.bottom,source:z.index,
+  const zone={name:gap?'IFVG':sweep==null?'MB':'BB',up,top:z.top,bottom:z.bottom,source:z.index,
    index,broken,sweep,change,firstTouch:null,filled:0,ended:null,invalid:null};
   for(let i=index+1;i<rows.length;i++){
    const b=rows[i];
@@ -36,7 +50,7 @@ function reverseZones(rows,m){
     zone.invalid=i;zone.ended??=i;break
    }
    const depth=dir*(far-b[up?3:2]);
-   if(depth<0)continue;
+   if(depth<0||(zone.name==='MB'&&(b[2]<z.bottom||b[3]>z.top)))continue;
    zone.firstTouch??=i;
    zone.filled=Math.min(1,Math.max(zone.filled,depth/(z.top-z.bottom)));
    if(gap)zone.ended??=i
@@ -172,19 +186,30 @@ function groupLiquidity(levels,prior,close,atr){
  return output
 }
 
+// 多空共用一个名额。同棒确认时取较新的原 OB。
+function visibleFlips(flips){
+ let mb;
+ for(const z of flips){
+  if(z.name!=='MB'||z.ended!==null)continue;
+  if(!mb||z.index>mb.index||(z.index===mb.index&&z.source>mb.source))mb=z
+ }
+ return flips.filter(z=>z.name!=='MB'||z===mb)
+}
+
 function ictView(rows,m,internal,seconds,prior){
  if(!m.ict||m.ict.seconds!==seconds){
   const sessions=sessionRanges(rows,seconds);
   const flips=reverseZones(rows,m);
-  m.ict={seconds,sessions,flips,unicorns:unicornZones(rows,m,flips),...protectedSwing(rows,m),
+  m.ict={seconds,sessions,flips,visible:visibleFlips(flips),unicorns:unicornZones(rows,m,flips),...protectedSwing(rows,m),
    ...liquiditySources(rows,m,sessions,internal,seconds)}
  }
  const a=m.ict;
  const groups=groupLiquidity(a.levels,prior,rows.at(-1)[4],m.series.at(-1).atr);
- return {...a,groups,extra:a.flips.filter(z=>z.ended===null)}
+ return {...a,groups,extra:a.visible.filter(z=>z.ended===null)}
 }
 
 function ictEnabled(z){
+ if(z.name==='MB')return S.layers.mitigation
  return z.name==='Unicorn'?S.layers.unicorn:z.name==='IFVG'?S.layers.ifvg:S.layers.breaker
 }
 function drawPremium(ctx,r,x,y,right,hover,tips){
@@ -221,7 +246,7 @@ function paintIctLevels(view,label,rows,y,hover,tips){
   for(const p of view.swept)if(p.ended===hover)
    tips.push((p.high?'BSL':'SSL')+' · '+p.name+' '+px(p.price)+(p.reclaimed?' 扫后收回':' 越界'))
  }
- for(const z of [...view.flips,...view.unicorns])if(z.firstTouch===hover&&ictEnabled(z)){
+ for(const z of [...view.visible,...view.unicorns])if(z.firstTouch===hover&&ictEnabled(z)){
   tips.push(z.name+(z.up?' ↑':' ↓')+' 首次回测 '+px(z.bottom)+'–'+px(z.top))
  }
  if(S.layers.premium&&range)label(range.index,range.mid,'#79869a',S.layers.fib?'EQ 50%':'EQ',[5,4]);

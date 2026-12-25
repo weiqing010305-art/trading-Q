@@ -18,12 +18,12 @@ TV = dict(zip(('M1','M5','M15','H1','H4','D1'),
 
 def fetch(url, **params):
     r = requests.get(url, params=params, timeout=(4,7), headers={
-        'User-Agent':'Mozilla/5.0', **({'Referer':'https://finance.sina.com.cn/'} if 'sina.com.cn' in url else {})})
+        'User-Agent':'Mozilla/5.0', **({'Referer':'https://finance.sina.com.cn/'} if 'sina.com.cn' in url or 'sinajs.cn' in url else {})})
     r.raise_for_status()
     return r
 
 
-def snapshot(source, symbol, tf, exchange, gold, *, details=None):
+def snapshot(source, symbol, tf, exchange, gold, *, details=None, forming=False):
     if tf not in TV or not re.fullmatch(r'[A-Z0-9][A-Z0-9._=!-]{0,31}', symbol):
         raise ValueError('检查品种代码或周期')
     if source in ('cn', 'hk', 'us'):
@@ -53,6 +53,9 @@ def snapshot(source, symbol, tf, exchange, gold, *, details=None):
         for b in items[-801:]:
             stamp=int(datetime.fromisoformat(b['d']).replace(tzinfo=CN).timestamp())
             rows.append([stamp if daily else stamp-PERIOD[tf],b['o'],b['h'],b['l'],b['c'],b['v']])
+        # Day bars are labelled by trading date, including the prior night session.
+        if daily and rows and time.time() >= rows[-1][0] + (15*60+16)*60:
+            return rows
         return rows[:-1]
     if source == 'yahoo':
         interval = {'M1':'1m','M5':'5m','M15':'15m','H1':'60m','D1':'1d'}[tf]
@@ -63,27 +66,42 @@ def snapshot(source, symbol, tf, exchange, gold, *, details=None):
             raise ValueError('行情代码不一致')
         q=data['indicators']['quote'][0]
         return [[t,*[q[k][i] for k in ('open','high','low','close','volume')]]
-                for i,t in enumerate(data['timestamp'][:-1])]
+                for i,t in enumerate(data['timestamp']) if t + PERIOD[tf] <= time.time()]
     if source=='mt5':
         import MetaTrader5 as mt
-        if not gold.bars:
+        if not gold.bars or not re.fullmatch(r'[A-Z0-9][A-Z0-9._=!-]{0,31}',symbol):
             raise ValueError('MT5 未连接')
         actual=next((s.name for s in mt.symbols_get(group='*'+symbol+'*') or () if s.name.upper()==symbol),None)
         if not actual:
             raise ValueError('MT5 找不到该代码，请核对经纪商品种后缀')
-        data=mt.copy_rates_from_pos(actual,getattr(mt,'TIMEFRAME_'+tf),1,800)
+        data=mt.copy_rates_from_pos(actual,getattr(mt,'TIMEFRAME_'+tf),0 if forming else 1,2 if forming else 800)
         if data is None:
             raise ValueError('请在 MT5 行情窗口启用此品种')
         tick=gold.ticks
+        if forming:
+            current = mt.symbol_info_tick(actual)
+            offset = gold.history.offset
+            if current is None or offset is None or not -5 <= time.time()-(current.time-offset) < 25:
+                raise ValueError('等待该品种的最新报价')
+            return [[t-offset,*rest] for t,*rest in rates_rows(data)]
         offset=round((tick['stamp']/1000-tick['received'])/900)*900 if tick else 0
         return [[t-offset,*rest] for t,*rest in rates_rows(data)]
     if source=='tv' and re.fullmatch('[A-Z0-9_]{1,24}',exchange):
         from tvDatafeed import TvDatafeed, Interval
-        client=TvDatafeed()
+        from okx_stream import proxy_options
+        from websocket import create_connection
+
+        class ChartFeed(TvDatafeed):
+            # tvDatafeed omits the Windows system proxy in its private connector.
+            def _TvDatafeed__create_connection(self):
+                self.ws = create_connection('wss://data.tradingview.com/socket.io/websocket',
+                                            timeout=6, **proxy_options('data.tradingview.com'))
+
+        client=ChartFeed()
         try:
-            frame=client.get_hist(symbol,exchange,getattr(Interval,TV[tf]),600)
+            frame=client.get_hist(symbol,exchange,getattr(Interval,TV[tf]),3 if forming else 600)
             return [[int(t.to_pydatetime().timestamp()),b.open,b.high,b.low,b.close,b.volume]
-                    for t,b in frame.iloc[:-1].iterrows()]
+                    for t,b in (frame if forming else frame.iloc[:-1]).iterrows()]
         finally:
             if getattr(client,'ws',None):
                 client.ws.close()

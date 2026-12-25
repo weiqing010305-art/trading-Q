@@ -33,6 +33,13 @@ class ModelError(Exception):
     """Only public, non-secret messages are allowed."""
 
 
+class OutputError(ModelError):
+    """A successful HTTP response without a usable answer."""
+    def __init__(self, message, tokens):
+        super().__init__(message+' 未自动重试。')
+        self.tokens=tokens
+
+
 class Blob(ct.Structure):
     _fields_ = [('size', wintypes.DWORD), ('data', ct.c_void_p)]
 
@@ -201,21 +208,64 @@ def transport(provider,spec):
     public_host(base)
     with requests.Session() as session:
         session.trust_env=False
+        # Compatible gateways also carry DeepSeek models under a vendor prefix.
+        custom_v4 = provider=='custom' and re.fullmatch(
+            r'deepseek-v4(?:\.\d+)?-(?:flash|pro)(?:-official)?',
+            model.rsplit('/',1)[-1].lower()) is not None
+
         def complete(messages,schema=None):
             body=dict(model=model,messages=messages,stream=False)
             if provider=='openai':
                 body['max_completion_tokens']=4096
             else:
-                body['max_tokens']=4096
-            if provider=='deepseek':
+                body['max_tokens']=8192 if custom_v4 and schema else 4096
+            if provider=='deepseek' or custom_v4:
                 body['thinking']={'type':'disabled'}
-            if schema and provider in ('deepseek','openai','gemini'):
+            if schema and (custom_v4 or provider in ('deepseek','openai','gemini')):
                 body['response_format']={'type':'json_object'}
-            return request_chat(session,base,key,body)
+            return request_chat(session,base,key,body,structured=bool(schema))
         yield complete
 
 
-def request_chat(session,base,key,body):
+def answer_text(data, body, structured):
+    choice=data['choices'][0]
+    message=choice.get('message') or {}
+    usage=data.get('usage') or {}
+    tokens=int(usage.get('total_tokens') or 0)
+    reason=choice.get('finish_reason')
+    if reason=='content_filter' or message.get('refusal'):
+        raise OutputError('服务商过滤或拒绝了本次回答。',tokens)
+    content=message.get('content')
+    if isinstance(content,list):
+        # Only visible text is eligible. Never pass reasoning or tool calls to the UI.
+        content=''.join(part['text'] for part in content if isinstance(part,dict)
+                        and part.get('type') in ('text','output_text') and isinstance(part.get('text'),str))
+    if structured and not content and isinstance(message.get('parsed'),dict):
+        content=json.dumps(message['parsed'],ensure_ascii=False,allow_nan=False)
+    text=content.strip() if isinstance(content,str) else ''
+    if reason in ('length','max_tokens','max_output_tokens'):
+        # Some relays report length after a complete JSON object. The caller
+        # still validates every required field before using it for analysis.
+        if structured and text:
+            try:
+                if isinstance(json.loads(text),dict):
+                    return text,tokens
+            except ValueError:
+                pass
+        limit=body.get('max_tokens',body.get('max_completion_tokens'))
+        raise OutputError(f'服务商报告输出被截断（请求上限 {limit} tokens），未使用残缺内容。请检查中转端的输出限制和思考设置。',tokens)
+    if not text:
+        if message.get('reasoning_content') or message.get('reasoning'):
+            raise OutputError('接口只返回了推理内容，没有最终正文。请检查中转端能否关闭思考模式。',tokens)
+        if reason in ('tool_calls','function_call'):
+            raise OutputError('接口返回了工具调用，未返回分析正文。请检查兼容接口设置。',tokens)
+        if content and not isinstance(content,str):
+            raise OutputError('接口返回了不支持的正文格式，请检查 Chat Completions 兼容性。',tokens)
+        raise OutputError('接口返回空正文，请检查模型和中转服务状态。',tokens)
+    return text,tokens
+
+
+def request_chat(session,base,key,body,*,structured=False):
     try:
         r=session.post(base+'/chat/completions',json=body,headers={'Authorization':'Bearer '+key},
                        timeout=(12,180),allow_redirects=False)
@@ -224,13 +274,7 @@ def request_chat(session,base,key,body):
                          402:'请检查余额',403:'接口拒绝访问',404:'请检查接口地址与模型 ID',
                          429:'请求受限或额度不足'}.get(r.status_code,'请检查模型服务')
             raise ModelError(f'接口返回 HTTP {r.status_code}，{explanation}。未自动重试。')
-        data=r.json()
-        choice=data['choices'][0]
-        text=choice['message']['content']
-        if not isinstance(text,str) or not text.strip() or choice.get('finish_reason')=='length':
-            raise ModelError('模型没有返回完整正文，请检查输出限制。')
-        usage=data.get('usage') or {}
-        return text.strip(),int(usage.get('total_tokens') or 0)
+        return answer_text(r.json(),body,structured)
     except requests.RequestException:
         raise ModelError('连接失败或响应超时。服务商可能已计费，未自动重试。') from None
     except (ValueError,TypeError,KeyError,IndexError,AttributeError):

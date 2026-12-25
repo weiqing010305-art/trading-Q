@@ -80,10 +80,12 @@ class TestResearch(unittest.TestCase):
                 self.fail("timeout")
 
             with patch("model_api.transport", record):
-                job.start(report,0,"deepseek",False,"mock",mode=mode,structure=raw)
+                job.start(report,0,"deepseek",mode=="dual","mock",mode=mode,structure=raw,opening="请解释确认条件")
                 view=wait()
                 self.assertEqual(len(calls),n)
+                self.assertTrue(all("请解释确认条件" in t for t in calls))
                 self.assertEqual(view["requests"],n)
+                self.assertTrue(all("footprint" in t for t in calls))
                 self.assertIn("OpenMobius",calls[-1])
                 self.assertNotIn("PA_Agent",calls[-1])
                 self.assertNotIn(STAGE1["key_signals"][0],calls[-1])

@@ -20,7 +20,7 @@ const deskGlyphs={
  workspace:'M3 5h7l2 2h9v12H3z'
 };
 function deskIcon(k,size=19){
- return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round"><path d="'+deskGlyphs[k]+'"/></svg>'
+ return '<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"><path d="'+deskGlyphs[k]+'"/></svg>'
 }
 function setupStudio(){
  setupToolScroll();
@@ -135,7 +135,7 @@ function candleLegend(ctx,axis,row,previous,ema,linked){
  const {text,light}=ctx;
  const [t,o,h,l,close]=row;
  const color=close>=o?(light?'#047e72':UP):(light?'#c0384e':DN);
- const ink=light?'#202a39':'#dbe4f2';
+ const ink=light?'#202a39':'#ededee';
  const W=axis.right,wide=W>=580;
  const top=axis.top;
  if(top<25||S.draw)return;
@@ -155,7 +155,7 @@ function candleLegend(ctx,axis,row,previous,ema,linked){
  }
  if(W>=352){
   for(const [i,k] of ['开','高','低','收'].entries()){
-   text(k,x,16,INK);text(px(row[i+1]),x+18,16,color);x+=85
+   text(k,x,16,INK);text(px(row[i+1]),x+18,16,i===3?color:ink);x+=85
   }
  }else{
   text(hh(t),x,16,INK);text('收 '+px(close),x+53,16,color);x+=145

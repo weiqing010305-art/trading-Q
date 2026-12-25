@@ -87,7 +87,8 @@ function setupTimeline(list,focused){
   $('replayExit').textContent=t?'回到实时':'取消';
   $('replayPlay').textContent=timer?'暂停':'播放';
   for(const id of ['replayPrev','replayNext','replayPlay'])$(id).disabled=!t;
-  $('replayMode').textContent=t?'回放中':'回放';
+  $('replayLabel').textContent=t?'回放中':'回放';
+  $('replayMode').setAttribute('aria-label',$('replayLabel').textContent);
   document.body.classList.toggle('replaying',!!t);
   if(t)track.position(t);
   if(controller.blind)$('trainingHint').textContent='已练习 '+Math.floor(Math.max(0,t-controller.challenge)/60)+' 分钟　·　日期已隐藏　·　再练一次会保存已平仓记录，从相同报价和初始资金重新开始';
@@ -99,7 +100,7 @@ function setupTimeline(list,focused){
  async function sync(w){
   const t=controller.time;
   const view=w.frame?.contentWindow||window;
-  const excluded=['brief','markets'].includes(w.page);
+  const excluded=!!view.chartState?.instrument||['brief','markets'].includes(w.page);
   if(w.box){
    w.box.classList.toggle('blockedFrame',!!t&&(excluded||!w.state));
    w.box.dataset.message=excluded?'回放期间隐藏实时内容':'正在载入回放…'
@@ -162,7 +163,7 @@ function setupTimeline(list,focused){
   bar.hidden=true;document.body.classList.remove('timelineOpen');
   $('replayMode').setAttribute('aria-expanded','false')
  }
- $('replayMode').onclick=()=>bar.hidden?open():controller.time?input.focus():exit();
+ $('replayMode').onclick=()=>focused()?.instrument&&!controller.time?(focused().replayBars()):bar.hidden?open():controller.time?input.focus():exit();
  $('replayExit').onclick=exit;
  $('replayRecent').onclick=async()=>{
   pause();
@@ -228,7 +229,6 @@ async function applyReview(t){
  if(!previous||!t){
   resetPaging();S.pan=0;S.flowZoom=null;
   S.gold={};S.offset=0;S.history=[];S.rows=[];S.reviewMT=false;S.forming=null;S.reviewAsOf=null;
-  if(typeof stopAutoAI==='function')stopAutoAI();
   resetPA();
   if(S.page==='brief'){switchPage('gold');return}
  }

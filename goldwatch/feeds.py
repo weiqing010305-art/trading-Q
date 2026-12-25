@@ -94,9 +94,10 @@ def quote_moves(c, start, stop):
         prev = ms, bid
 
 
-def cvd_prefix(stop):
+def cvd_prefix(stop, *, start=None):
     """Net bid moves since Beijing midnight, excluding the first visible tick."""
-    start = (stop + 28800) // 86400 * 86400 - 28800
+    if start is None:
+        start = (stop + 28800) // 86400 * 86400 - 28800
     total = 0
     first = None
     with db() as c:

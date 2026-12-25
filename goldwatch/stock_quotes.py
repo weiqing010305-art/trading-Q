@@ -119,6 +119,30 @@ def yahoo_us(fetch, code, tf, now, host):
     return rows[-800:]
 
 
+def yahoo_hk(fetch, code, tf, now):
+    symbol = f"{int(code):04d}.HK"
+    minutes = 30 if tf == "H1" else MINUTES[tf]
+    data = fetch(f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
+                 range="5d" if minutes == 1 else "1mo", interval=f"{minutes}m",
+                 includePrePost="false").json()["chart"]["result"][0]
+    meta = data["meta"]
+    if meta["symbol"] != symbol or meta["exchangeTimezoneName"] != "Asia/Hong_Kong":
+        raise ValueError("港股代码不匹配")
+    quote = data["indicators"]["quote"][0]
+    rows = []
+    for i, t in enumerate(data["timestamp"]):
+        local = datetime.fromtimestamp(t, CHINA)
+        start = local.hour * 60 + local.minute
+        if not (570 <= start < 720 or 780 <= start < 960):
+            continue
+        if t % (minutes * 60) or t + minutes * 60 > now:
+            continue
+        values = [quote[k][i] for k in ("open", "high", "low", "close", "volume")]
+        if None not in values:
+            rows.append([t, *values])
+    return list(hk_hours(rows, now))[-800:] if tf == "H1" else rows[-800:]
+
+
 def stock_bars(fetch, market, symbol, tf):
     if tf not in MINUTES:
         raise ValueError("股票支持 M1、M5、M15、H1 和 D1")
@@ -131,6 +155,8 @@ def stock_bars(fetch, market, symbol, tf):
         sources = [("东方财富", lambda: eastmoney(fetch, code, venue, tf, now))]
         if market == "cn" or tf == "D1":
             sources.append(("腾讯证券", lambda: tencent(fetch, code, venue, tf, now)))
+        else:
+            sources.append(("Yahoo Finance", lambda: yahoo_hk(fetch, code, tf, now)))
     for provider, read in sources:
         try:
             rows = read()

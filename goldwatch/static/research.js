@@ -66,7 +66,7 @@ const Research=(()=>{
    exportRows=[['信号棒开盘','入场时间','开仓价','离场棒开盘','平仓价','原因','净价差'],...orders.map(t=>[stamp(rows[t.signal][0]),stamp(rows[t.i][0]),t.entry,stamp(rows[t.exit][0]),t.price,t.reason,t.pnl.toFixed(4)])];
    return cards([['交易数',orders.length],['净价差',signed(result.net)],['平仓回撤',fmt(result.dd)],['胜率',percent(result.win)],['平均收益',signed(result.avg)]])+
     spark(result.curve)+
-    '<p>单仓 · 信号收盘后下一根开盘执行 · 每单位黄金价差，往返总成本每笔扣一次。止损和止盈填 0 关闭。同棒双触按止损，跳空按开盘价，段末平仓。下表显示最近 100 笔。</p>'+
+    '<p>单仓 · 信号收盘后下一根开盘执行 · 每单位标的价差，往返总成本每笔扣一次。止损和止盈填 0 关闭。同棒双触按止损，跳空按开盘价，段末平仓。下表显示最近 100 笔。</p>'+
     table(exportRows[0],exportRows.slice(1).reverse().slice(0,100))
   }
   function render(){
@@ -112,7 +112,7 @@ const Research=(()=>{
   }
   $('rExport').onclick=()=>{
    const cell=x=>'"'+String(x).replace(/<[^>]*>/g,'').replaceAll('"','""')+'"';
-   Lab.download('XAUUSD-'+tabs[tab]+'.csv','\ufeff'+exportRows.map(r=>r.map(cell).join(',')).join('\r\n'))
+   Lab.download((S.gold.symbol||'XAUUSD')+'-'+tabs[tab]+'.csv','\ufeff'+exportRows.map(r=>r.map(cell).join(',')).join('\r\n'))
   };
   $('rForm').oninput=()=>{exportRows=[];visibility();out.textContent='参数有变化，请重新计算'};
   $('rForm').onsubmit=e=>{e.preventDefault();render()};

@@ -1,7 +1,7 @@
 /* Compact desktop chrome. Each frame sizes its tool rail against its own plot. */
 :root{--bg:#101722;--line:#283241;--panel:#151e2b;--weak:#9cabbf;--gold:#f2c67c}
-body.desktop{grid-template-rows:45px minmax(0,1fr) 30px 24px}
-body.desktop.timelineOpen{grid-template-rows:45px 44px minmax(0,1fr) 30px 24px}
+body.desktop{grid-template-rows:45px minmax(0,1fr) 30px}
+body.desktop.timelineOpen{grid-template-rows:45px 44px minmax(0,1fr) 30px}
 .desktop>header{background:#101620;padding:0 12px;gap:8px}
 .desktop .brand{font-size:18px;letter-spacing:1px;padding-right:16px;gap:7px}
 .desktop .brand svg{width:27px}
@@ -12,9 +12,6 @@ body.desktop.timelineOpen{grid-template-rows:45px 44px minmax(0,1fr) 30px 24px}
 #windowTools button,#replayMode{color:#c5cfdf;padding:6px 8px;font-size:13px;gap:5px}
 #windowTools button[aria-pressed=true]{background:#332b20;color:var(--gold)}
 #replayMode{border-color:#445164}
-.desktop #badge{font-size:11px;font-family:var(--num);border:0;padding:4px 7px}
-.desktop #clock{font-size:14px;margin-left:2px}
-.desktop .bj{font-size:11px}
 .chartWindow{grid-template-rows:26px minmax(0,1fr)}
 .windowBar{font-size:12px;background:#111925;color:#95a4b7}
 .focused .windowBar{background:#182230}
@@ -84,7 +81,6 @@ body.desktop.timelineOpen{grid-template-rows:45px 44px minmax(0,1fr) 30px 24px}
  .desktop .brand{display:none}
 }
 @media(max-width:980px){
- .desktop #badge{max-width:95px;overflow:hidden;text-overflow:ellipsis}
  .desktop #windowTools button{padding:5px}
  .desktop>header{padding:0 5px}
 }

@@ -4,6 +4,8 @@
  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
  <title>金衡 · 黄金看盘</title>
  <link rel="stylesheet" href="style.css?v=core2">
+ <link rel="stylesheet" href="instruments.css">
+ <link rel="stylesheet" href="market_center.css">
  <link rel="stylesheet" href="brief.css?v=ictbias1">
  <link rel="stylesheet" href="pa.css?v=20261215-4">
  <link rel="stylesheet" href="ai.css?v=dock1">
@@ -14,16 +16,22 @@
 <link rel="stylesheet" href="pro.css?v=lab1">
 <link rel="stylesheet" href="lab.css?v=lab1">
 <link rel="stylesheet" href="studies.css?v=lab1">
+<link rel="stylesheet" href="workspace.css?v=1">
 </head>
 <body>
-<header>
+<header class="appBar">
  <div class="brand"><svg width="33" height="28" viewBox="0 0 36 30"><path fill="currentColor" d="M0 28l5-11 8-3-6 14zm10 0L18 9l8-3-9 22zm10 0L31 3l5-2-9 27z"/></svg>金衡</div>
- <nav id="nav"><button data-v="gold" class="on">综合看盘</button><button data-v="flow">足迹与深度</button><button data-v="pa">PA 诊断</button><button data-v="analysis">结构分析</button><button data-v="brief">黄金简报</button></nav>
- <button id="marketPicker" aria-haspopup="dialog" title="切换股票、期货、加密现货和永续合约">多市场 ▾</button>
- <button id="aiToggle" aria-controls="aiDock" aria-expanded="false" title="打开右侧 AI 分析窗口"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M11 3v14M5 12l3-4"/></svg>AI 分析</button>
- <button id="replayMode" aria-expanded="false" aria-controls="timeline">回放</button>
- <div class="push"></div><span id="badge">连接中</span><time id="clock"></time><span class="muted bj">北京时间</span>
- <button id="alarm" class="icon" title="价格提醒" aria-label="价格提醒"></button>
+
+ <button id="marketPicker" aria-haspopup="dialog" title="搜索标的">XAUUSD</button>
+ <nav id="nav" aria-label="看盘视图"><button data-v="gold" class="on">综合看盘</button><button data-v="flow">足迹与深度</button><button data-v="pa">PA 诊断</button><button data-v="analysis">结构分析</button><button data-v="brief">黄金简报</button></nav>
+
+ <div class="push"></div>
+ <button id="openOverview" aria-haspopup="dialog" aria-label="市场总览" title="市场总览">市场总览</button>
+ <button id="aiToggle" aria-label="AI 分析" aria-controls="aiDock" aria-expanded="false" title="打开右侧 AI 分析窗口"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M11 3v14M5 12l3-4"/></svg>AI 分析</button>
+ <button id="replayMode" aria-expanded="false" aria-controls="timeline" aria-label="回放" title="回放"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg><span id="replayLabel">回放</span></button>
+
+ <button id="openWatch" aria-label="预警" aria-haspopup="dialog" title="后台预警与飞书通知">预警</button>
+ <button id="alarm" hidden class="icon" title="黄金即时价格提醒" aria-label="黄金即时价格提醒"></button>
  <button id="settings" class="icon" title="设置 · 显示与数据源、模型 API" aria-label="设置" aria-haspopup="dialog"></button>
 </header>
 <section id="timeline" hidden aria-label="全局回放">
@@ -89,13 +97,42 @@
  <div id="aiResize" role="separator" aria-orientation="vertical" aria-label="调整 AI 分析窗口宽度" tabindex="0"></div>
  <div class="aiDockTitle">
   <h2 id="aiDockTitle">AI 分析</h2><span class="push"></span>
+  <a id="chatStandalone" target="_blank" rel="noopener" href="/?chat=1" title="无盘面对话">独立对话</a>
+  <button id="dshToggle" aria-controls="dshPanel" aria-expanded="false" title="DeepSeek Harness">DSH</button>
   <button data-ai="config" title="模型设置">模型设置</button>
   <button id="aiClose" aria-label="关闭 AI 分析窗口" title="关闭 AI 分析窗口">×</button>
  </div>
  <div id="aiSource"></div>
- <section id="aiBar" aria-label="模型分析与报告"></section>
+ <details id="dshPanel" hidden>
+  <summary>DeepSeek Harness <span id="dshStatus">连接 DSH</span></summary>
+  <p>共享 40 根收盘 K 线、足迹、PA 和 ICT 结构。跟随最新时可单独取报价。DSH 使用自己的模型设置，发送后可能计费。</p>
+  <button id="dshConnect">连接并锁定当前图表</button>
+  <div id="dshNotice" role="status"></div>
+  <div id="dshResult" hidden>
+   <textarea readonly id="dshPrompt" rows="3" aria-label="DSH 分析问题"></textarea>
+   <button id="dshOpen" class="on">复制问题并打开 DSH</button>
+   <a id="dshLink" target="_blank" rel="noopener noreferrer">直接打开</a>
+  </div>
+ </details>
+ <section id="aiBar" aria-label="看盘对话">
+  <div class="chatHead"><strong>双体系验证 · 扩展</strong><button data-ai="new" id="aiNew" title="用当前图表开启新对话">＋ 新对话</button></div>
+  <div id="aiThread" role="log" aria-label="对话记录" aria-live="polite"></div>
+  <div class="chatBottom">
+   <div id="aiContext"></div>
+   <div id="aiInlineError" role="alert"></div>
+   <button id="aiAnalyze" data-ai="analyze" title="用当前图表开始新的双体系扩展分析">
+    <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 3 12h6l-1 6 9-11h-7z"/></svg>
+    <b>一键分析</b><span>当前标的 · 最多 3 次付费请求</span>
+   </button>
+   <div class="chatCompose">
+    <textarea id="aiQuestion" rows="2" maxlength="600" aria-label="输入看盘问题" placeholder="输入关于当前图表的问题…" autocomplete="off"></textarea>
+    <div class="chatSendRow"><span id="aiCost"></span><button class="on" id="aiSend" data-ai="send">发送 ↑</button></div>
+   </div>
+   <details class="aiDisclosure"><summary id="chatModel"></summary><div id="aiPrivacy"></div></details>
+  </div>
+ </section>
 </aside>
-<footer><span id="mtstatus"></span><span id="depthstatus"></span><span id="save"></span><span class="push"></span><span id="notice"></span><span>UTC+8</span></footer>
+<div id="notice" role="status"></div>
 <dialog id="modal"></dialog>
 <div id="smcMenu" popover aria-label="结构图层">
  <strong>结构图层 <small id="smcLayerState">等待图表</small></strong>
@@ -109,6 +146,7 @@
  <label><input type="checkbox" value="ifvg">反向缺口 IFVG<small>IFVG</small></label>
  <label><input type="checkbox" value="ob">订单块<small>OB</small></label>
  <label><input type="checkbox" value="breaker">破坏块 BB<small>BB</small></label>
+ <label title="Mitigation Block · 多空合计仅显示最近一个有效区域"><input type="checkbox" value="mitigation">缓解块 MB<small>最近 1 个</small></label>
  <label><input type="checkbox" value="unicorn">独角兽 Unicorn<small>BB ∩ FVG</small></label></section>
  <section><h4>流动性</h4>
  <label><input type="checkbox" value="pools">等高 / 等低<small>EQH · EQL</small></label>
@@ -127,6 +165,15 @@
 <div id="workspaceMenu" class="chartMenu" popover></div>
 <script defer src="ict_ai.js?v=lab1"></script>
 <script defer src="ai.js?v=lab1"></script>
+<script defer src="dsh.js"></script>
+<dialog id="marketCenter" aria-labelledby="centerTitle"></dialog>
+<dialog id="instrumentDialog" aria-label="搜索标的">
+ <div class="searchHead"><input type="text" id="instrumentQuery" maxlength="32" placeholder="搜索名称或代码，如 黄金、茅台、NVDA、BTC" aria-label="搜索名称或代码" autocomplete="off"><button id="instrumentClear">清空</button><button id="instrumentClose" aria-label="关闭">×</button></div>
+ <div id="instrumentGroups"></div>
+ <select id="instrumentExchange" aria-label="TradingView 交易所" hidden><option>BINANCE</option><option>OKX</option><option>BYBIT</option><option>CME_MINI</option><option>CME</option><option>COMEX</option><option>NYMEX</option><option>CBOT</option><option>ICEUS</option><option>SHFE</option><option>DCE</option><option>CZCE</option><option>CFFEX</option><option>INE</option><option>GFEX</option><option>OANDA</option><option>FOREXCOM</option><option>PEPPERSTONE</option><option>TVC</option><option>NASDAQ</option><option>NYSE</option><option>SSE</option><option>SZSE</option><option>HKEX</option></select>
+ <div id="instrumentList" role="listbox" aria-label="匹配标的"></div>
+ <div id="instrumentHint"></div>
+</dialog>
 <dialog id="studyCenter" aria-label="指标中心"></dialog>
 <script src="study_math.js?v=lab1"></script>
 <script src="lab_math.js?v=lab1"></script>
@@ -135,18 +182,20 @@
 <script src="research.js?v=lab1"></script>
 <script src="studies.js?v=lab1"></script>
 <script src="panels.js?v=lab1"></script>
-<script src="charts.js?v=lab1"></script>
+<script src="charts.js?v=mb1"></script>
 <script src="drawing.js?v=lab1"></script>
 <script src="studio.js?v=lab1"></script>
 <script src="flow.js?v=lab1"></script>
-<script src="structure.js?v=ictbias1"></script>
-<script src="ict.js?v=ictbias1"></script>
-<script src="structure_layers.js?v=ictbias1"></script>
+<script src="instrument_flow.js"></script>
+<script src="structure.js?v=mb1"></script>
+<script src="ict.js?v=mb1"></script>
+<script src="structure_layers.js?v=mb1"></script>
 <script src="brief.js?v=ictbias1"></script><script src="pa.js?v=dock1"></script>
-<script src="market_settings.js?v=desk1"></script>
+<script src="market_settings.js?v=search1"></script><script src="instrument_chart.js"></script>
 <script src="practice.js?v=lab1"></script>
 <script src="desktop.js?v=lab1"></script>
 <script src="timeline.js?v=lab1"></script>
 <script src="windows.js?v=lab1"></script>
-<script src="dashboard.js?v=lab1"></script>
+<script src="dashboard.js?v=mb1"></script>
+<script src="market_center.js"></script>
 </body></html>

@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.getElementById(s);
-const UP='#22d5a4',DN='#ff6573',GRID='#1c2833',INK='#a5b4c4',GOLD='#f4c673';
+const UP='#52bda0',DN='#e87980',GRID='#ffffff0e',INK='#ababaf',GOLD='#f4c673';
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const fmt=(v,n=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n}):'—';
 const px=v=>fmt(v,S.precision??2);
@@ -44,7 +44,7 @@ function scale(ctx,lo,hi,top,bottom,right,latest){
  const step=stepFor(hi-lo,(bottom-top)/38);
  for(let p=Math.ceil(lo/step)*step;p<=hi;p+=step){
   const yy=y(p);
-  line(0,Math.round(yy)+.5,right,yy);
+  line(0,Math.round(yy)+.5,right,Math.round(yy)+.5);
   if(latest>=lo&&latest<=hi&&Math.abs(yy-y(latest))<18)continue;
   if(latest!=null&&S.mouse?.x<right&&Math.abs(yy-S.mouse.y)<18&&!S.drag)continue;
   text(px(p),W-7,yy,INK,'right')
@@ -65,13 +65,13 @@ function tooltip(id,p,lines){
  t.style.top=clamp(p.y-t.offsetHeight/2,2,p.h-t.offsetHeight-4)+'px'
 }
 function timeGuide(ctx,x){
- ctx.line(x,ctx.guideTop||0,x,ctx.H-22,'#82909e',.8,[4,4])
+ ctx.line(x,ctx.guideTop||0,x,ctx.H-22,'#99999e',.8,[4,4])
 }
 function cross(ctx,p,x){
  if(!p)return;
  timeGuide(ctx,x);
  if(p.y<ctx.guideTop)return;
- ctx.line(0,p.y,ctx.W,p.y,'#82909e',.8,[4,4])
+ ctx.line(0,p.y,ctx.W,p.y,'#99999e',.8,[4,4])
 }
 // Both canvases use the same visible rows, pixel centers and time ticks.
 function candleAxis(width,rows,pan,zoom,gutter,tf,seconds=structureSeconds[tf]){
@@ -109,19 +109,19 @@ function panelControl(){
  const flow=S.page==='flow',pa=S.page==='pa',market=S.page==='markets';
  const mode=flow?'depth':market?'market-'+S.marketSource:S.page;
  const options={none:'无'};
- if(flow)Object.assign(options,{delta:'报价 Delta',cvd:'报价 CVD',ticks:'报价次数'});
+ if(flow)Object.assign(options,S.flowKind==='volume'?{ticks:'分钟量'}:S.flowKind==='trades'?{delta:'成交 Delta',cvd:'成交 CVD',ticks:'成交量'}:{delta:'报价 Delta',cvd:'报价 CVD',ticks:'报价次数'});
  else{
   if(pa)Object.assign(options,{frames:'多周期',candles:'逐根形态'});
-  if(!market||S.marketSource==='mt5')Object.assign(options,{auto:'成交量（自动）',real:'仅真实成交量',tick:'Tick 量'});
+  if((!market&&!S.instrument)||S.marketSource==='mt5')Object.assign(options,{auto:'成交量（自动）',real:'仅真实成交量',tick:'Tick 量'});
   else options.auto=S.marketSource==='tv'?'源报告量':'成交量';
   Object.assign(options,{er:'趋势效率 ER20',atr:'ATR 14',loc:'区间位置'})
  }
- const key='goldwatch.panel.'+mode;
+ const key='goldwatch.panel.'+mode+(flow&&S.flowKind?'.'+S.flowKind:'');
  S.panels??={};
  if(!S.panels[mode]){
   let saved;
   try{saved=localStorage.getItem(key)}catch{}
-  S.panels[mode]=Object.hasOwn(options,saved)?saved:flow?'delta':pa?'frames':S.page==='gold'?'auto':'er'
+  S.panels[mode]=Object.hasOwn(options,saved)?saved:flow?(S.flowKind==='volume'?'ticks':'delta'):pa?'frames':S.page==='gold'?'auto':'er'
  }
  const value=S.panel=S.panels[mode];
  S.vol=['auto','real','tick'].includes(value);
@@ -148,8 +148,8 @@ function panelControl(){
 function barsView(ctx){
  const {c,W,H,text,box,line}=ctx, rows=S.rows;
  S.structure=null;S.axis=null;S.hits=[];S.orderHits=[];
- if(!rows.length){if(usingPA())resetPA();$('hint').textContent=S.review?(S.reviewMessage||'正在读取历史行情…'):'正在读取黄金行情…';return}
- const labelSpace=S.patterns&&!usingPA()&&(S.fvg||S.ob||['pools','previous','fib','ifvg','breaker','unicorn','strength','liquidity','premium'].some(k=>S.layers[k]))?56:0;
+ if(!rows.length){if(usingPA())resetPA();$('hint').textContent=S.review?(S.reviewMessage||'正在读取历史行情…'):S.instrument?(S.marketError||'正在读取 '+S.instrument.symbol+' 行情…'):'正在读取黄金行情…';return}
+ const labelSpace=S.patterns&&!usingPA()&&(S.fvg||S.ob||['pools','previous','fib','ifvg','breaker','mitigation','unicorn','strength','liquidity','premium'].some(k=>S.layers[k]))?56:0;
  const order=S.review&&!S.volumeOnly&&reviewHost()?.paper?.order;
  const orderWidth=order?(W<365?52:W<600?95:108):0;
  const shadeRoom=order&&reviewHost().paper.shade&&(order.sl||order.tp)?Math.min(94,W*.09):0;
@@ -305,7 +305,7 @@ function barsView(ctx){
   cross(ctx,pos,x(idx));$('tip').hidden=true
  }else if(hover||linked)timeGuide(ctx,x(idx));
  if(axis.hover!=null&&S.page!=='markets'){
-  const t=a[idx][0],bg=linked?'#225d74':'#28374a';
+  const t=a[idx][0],bg=linked?'#735934':'#343436';
   const tx=clamp(x(idx),62,Math.max(62,right-62));
   box(tx-61,H-23,122,22,bg);text(dt(t).slice(0,16),tx,H-12,'white','center');
   if(linked&&S.linkPrice!=null&&y(S.linkPrice)>=top&&y(S.linkPrice)<=priceBottom){

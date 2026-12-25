@@ -15,7 +15,7 @@ function restoreChart(saved,page){
  }
  if([1,3,5,10,30,60,180,300,900,1800,3600].includes(saved.depthSeconds))S.depthSeconds=saved.depthSeconds;
  if(page==='flow'&&Number.isInteger(saved.columns))S.flowZoom={first:null,count:clamp(saved.columns,2,200),seconds:S.depthSeconds};
- if([0,10,20,50,100].includes(saved.priceStep))S.priceStep=saved.priceStep;
+ if([0,10,20,50,100].includes(saved.priceStep)||S.instrument&&[.0001,.01,.1,1,500,1000,5000].includes(saved.priceStep))S.priceStep=saved.priceStep;
  if([0,2,3,5].includes(saved.imbalance))S.imbalance=saved.imbalance;
  const options=page==='flow'?['delta','ticks','cvd','none']:['auto','real','tick','er','loc','atr','none'];
  if(page==='pa')options.push('frames','candles');
@@ -40,6 +40,8 @@ function startDesktop(initial){
  };
  const labels=new Map(Array.from($('nav').children,b=>[b.dataset.v,b.textContent]));
  labels.set('markets','多市场');
+ const marketOf=w=>w?.state?.instrument||w?.market||null;
+ const isSame=(w,m)=>marketKeys(marketOf(w))===marketKeys(m);
  const windows=[],stage=document.createElement('section'),tabs=document.createElement('div');
  let active=null,topZ=0,tiled=false;
  document.body.classList.add('desktop');
@@ -49,8 +51,12 @@ function startDesktop(initial){
  tools.id='windowTools';
  tools.innerHTML='<button id="newWindow" title="在新窗口打开当前模块">＋ 新窗口</button><button id="tileWindows" title="平铺所有未最小化的窗口">平铺</button>'+
   '<button id="multiChart" title="多周期看盘布局" aria-haspopup="true">多图 ▾</button>'+
-  '<button id="chartLink" aria-pressed="true" title="联动可见范围内的黄金图表时间光标">联动</button><button id="workspace" title="保存黄金图表组合">工作区 ▾</button>';
- $('aiToggle').after(tools);
+  '<button id="chartLink" aria-pressed="true" title="联动可见图表的时间光标">联动</button><button id="workspace" title="保存标的与图表组合">工作区 ▾</button>';
+ const strip=document.createElement('div');
+ strip.id='openCharts';
+ tabs.append(strip,tools);
+ tools.setAttribute('role','group');
+ tools.setAttribute('aria-label','窗口管理');
  stage.innerHTML='<button id="emptyWindow" class="muted">＋ 打开看盘窗口</button>';
  const timeline=setupTimeline(()=>windows,()=>active?.state);
  const visible=()=>windows.filter(w=>!w.min);
@@ -67,7 +73,7 @@ function startDesktop(initial){
   const k=e.target.dataset.period;
   if(k&&active?.state)active.frame.contentDocument.querySelector('#tools [data-c="'+k+'"]')?.click()
  };
- tabs.append(quick);
+ strip.after(quick);
  window.alignPanes=(sender,time)=>{
   if(!window.mirrorPan||link.getAttribute('aria-pressed')!=='true')return;
   for(const w of charts()){
@@ -94,7 +100,7 @@ function startDesktop(initial){
   source=time==null?null:sender;lastTime=time;
   for(const w of charts()){
    const child=w.frame.contentWindow,target=sender===child?null:time;
-   const mark=target==null?null:price;
+   const mark=target==null||marketKeys(sender?.chartState?.instrument)!==marketKeys(w.state.instrument)?null:price;
    if(w.state.linkTime===target&&w.state.linkPrice===mark)continue;
    w.state.linkPrice=mark;
    w.state.linkTime=target;
@@ -118,7 +124,7 @@ function startDesktop(initial){
  function snapshot(w){
   const s=w.state,r=w.max?w.normal:w.rect;
   const W=stage.clientWidth,H=stage.clientHeight;
-  return {page:s.page,tf:s.tf,customMinutes:s.customMinutes,studySet:s.studySet,lab:s.lab,panel:s.panel,count:s.count,depthSeconds:s.depthSeconds,
+  return {instrument:s.instrument,page:s.page,tf:s.tf,customMinutes:s.customMinutes,studySet:s.studySet,lab:s.lab,panel:s.panel,count:s.count,depthSeconds:s.depthSeconds,
    columns:s.flowZoom?.count,priceStep:s.priceStep,imbalance:s.imbalance,layout:w.frame.contentWindow.layoutState(),
    layers:s.layers,historyMode:s.historyMode,
    ...Object.fromEntries(savedToggles.map(k=>[k,s[k]])),
@@ -127,9 +133,9 @@ function startDesktop(initial){
  }
  $('workspace').onclick=()=>{
   const n=readWorkspace()?.views.length;
-  menu.innerHTML='<strong>黄金工作区</strong><button id="saveWorkspace">'+(n?'更新':'保存')+'当前布局</button>'+
+  menu.innerHTML='<strong>图表工作区</strong><button id="saveWorkspace">'+(n?'更新':'保存')+'当前布局</button>'+
    '<button id="forgetWorkspace" '+(n?'':'disabled')+'>取消启动恢复</button>'+
-   '<small>'+(n?'首页将恢复 '+n+' 个窗口。':'保存后从首页自动恢复。')+'<br>不含简报、多市场、回放进度和自动分析。</small>';
+   '<small>'+(n?'首页将恢复 '+n+' 个窗口。':'保存后从首页自动恢复。')+'<br>保存标的和图表布局，不含简报、回放进度和自动分析。</small>';
   const prefix=key+'.named.';
   menu.insertAdjacentHTML('beforeend','<button id="nameLayout">另存为命名布局</button><button id="syncPan">同步平移　'+(window.mirrorPan?'开':'关')+'</button>');
   $('syncPan').onclick=()=>{window.mirrorPan=!window.mirrorPan;menu.hidePopover()};
@@ -158,10 +164,10 @@ function startDesktop(initial){
    if(windows.some(w=>workspacePages.includes(w.page)&&!w.state)){
     notify('图表正在加载，请稍后再保存');menu.hidePopover();return
    }
-   if(!list.some(w=>!w.min)){notify('请先打开一个可见的黄金图表');menu.hidePopover();return}
+   if(!list.some(w=>!w.min)){notify('请先打开一个可见图表');menu.hidePopover();return}
    try{
     localStorage.setItem(key,JSON.stringify({views:list.map(snapshot),tiled,mirrorPan:!!window.mirrorPan,link:link.getAttribute('aria-pressed')==='true'}));
-    notify('已保存 '+list.length+' 个黄金窗口，下次打开首页时恢复')
+    notify('已保存 '+list.length+' 个图表窗口，下次打开首页时恢复')
    }catch{notify('工作区保存失败，请检查本地存储')}
    menu.hidePopover()
   };
@@ -173,16 +179,18 @@ function startDesktop(initial){
  };
  // Reuse matching charts, keeping every other window in its tab without reloading its frame.
  function openPreset(periods){
+  const m=marketOf(active);
+  if(m)periods=periods.map(t=>supportedPeriod(m,t)?t:'M1');
   window.clearChartLink();
   const chosen=periods.map(tf=>{
-   const match=windows.filter(w=>w.page==='gold'&&!w.state?.customMinutes&&(w.state?.tf||w.tf)===tf)
+   const match=windows.filter(w=>isSame(w,m)&&w.page==='gold'&&!w.state?.customMinutes&&(w.state?.tf||w.tf)===tf)
     .sort((a,b)=>Number(a.min)-Number(b.min)||b.box.style.zIndex-a.box.style.zIndex)[0];
-   return match||openWindow('gold',tf)
+   return match||openWindow('gold',tf,m)
   });
   const rest=windows.filter(w=>!chosen.includes(w));
   windows.splice(0,windows.length,...chosen,...rest);
   for(const w of windows){
-   tabs.insertBefore(w.tab,quick);
+   strip.append(w.tab);
    w.min=w.box.hidden=!chosen.includes(w);
    if(!w.min){
     w.compact=true;
@@ -197,11 +205,15 @@ function startDesktop(initial){
    '<button id="orderCharts">'+deskIcon('tileWindows')+'复盘　M15 · M5 · 足迹</button>'+
    '<button id="quadCharts">'+deskIcon('tileWindows')+'四图　H4 · H1 · M15 · M5</button>'+
    '<small>复用综合看盘窗口，其余窗口暂时最小化。点击标题栏的「工具」可展开画线和周期设置。</small>';
+  const m=marketOf(active);
+  if(m){
+   if(!supportedPeriod(m,'H4'))$('quadCharts').textContent='四图　M1 · H1 · M15 · M5'
+  }
   $('dualCharts').onclick=()=>{menu.hidePopover();openPreset(['H1','M15'])};
   $('orderCharts').onclick=()=>{
    menu.hidePopover();
    const panes=[['gold','M15'],['analysis','M5'],['flow','M1']].map(([page,tf])=>
-    windows.find(w=>w.page===page&&!w.state?.customMinutes&&(page==='flow'||(w.state?.tf||w.tf)===tf))||openWindow(page,tf));
+    windows.find(w=>isSame(w,m)&&w.page===page&&!w.state?.customMinutes&&(page==='flow'||(w.state?.tf||w.tf)===tf))||openWindow(page,tf,m));
    for(const w of windows)w.min=w.box.hidden=!panes.includes(w);
    panes.forEach((w,i)=>{
     maximize(w,false);
@@ -211,6 +223,11 @@ function startDesktop(initial){
     if(i===2){
      const init=()=>{
       const s=w.state;
+      if(m){
+       w.frame.contentWindow.prepareMarketFlow();
+       w.frame.contentWindow.layout();
+       return
+      }
       s.depthSeconds=60;s.priceStep=0;s.summary=true;s.flowZoom={count:Math.max(2,Math.floor(stage.clientWidth/104)),first:null,seconds:60};
       s.panels.depth='cvd';w.frame.contentWindow.layout();w.frame.contentWindow.scheduleFootHistory()
      };
@@ -269,17 +286,11 @@ function startDesktop(initial){
  }
  function syncStatus(){
   const doc=active?.frame.contentDocument;
-  quick.hidden=!active?.state||!['gold','analysis','pa'].includes(active.page);
+  const current=marketOf(active);
+  if(marketKeys(current)!==marketKeys(S.instrument)){S.instrument=current;setInstrumentLabel(current)}
+  quick.querySelector('[data-period="H4"]').hidden=!supportedPeriod(current,'H4');
+  quick.hidden=!active?.compact||active.max||!active?.state||!['gold','analysis','pa'].includes(active.page);
   for(const el of quick.children)el.classList.toggle('on',!active?.state?.customMinutes&&el.dataset.period===active?.state?.tf);
-  for(const id of ['badge','mtstatus','depthstatus','save']){
-   const source=doc?.getElementById(id);
-   $(id).innerHTML=source?.innerHTML||(id==='badge'?(active?labels.get(active.page):'无窗口'):'');
-   $(id).className=source?.className||''
-  }
-  if(timeline.time){
-   $('badge').textContent='历史回放';$('badge').className='';
-   $('mtstatus').textContent='仅历史记录';$('depthstatus').textContent=$('save').textContent=''
-  }
   if(!S.msgid)$('notice').textContent=doc?.getElementById('notice')?.textContent||'';
   for(const b of $('nav').children)b.classList.toggle('on',b.dataset.v===active?.page);
   if(active?.state){
@@ -339,9 +350,11 @@ function startDesktop(initial){
  function title(w){
   const s=w.state;
   if(!s)return;
-  w.page=s.page;
-  let name=s.page==='markets'?sources[s.marketSource]:labels.get(s.page);
-  if(s.page==='flow'){
+  w.page=s.sheet||s.page;
+  let name=s.instrument&&s.sheet==='brief'?'标的简报':labels.get(w.page);
+  if(s.instrument&&w.page==='flow')name=s.instrument.symbol+' · '+periodLabel(s.depthSeconds)+'　'+(s.flowKind==='volume'?'量价分布':s.flowDisplay?.foot?'成交足迹':'市场深度');
+  else if(s.instrument)name=s.instrument.symbol+' · '+(s.chartLabel||s.tf)+'　'+name;
+  else if(s.page==='flow'){
    const grid=s.flowDisplay;
    name=(grid?.foot?'报价足迹':'市场深度')+' · '+periodLabel(grid?.seconds??s.depthSeconds)+(s.cursor?' · 回放':'')
   }
@@ -357,11 +370,11 @@ function startDesktop(initial){
   box.innerHTML='<div class="windowBar"><span></span><button data-action="min" aria-label="最小化" title="最小化">−</button><button data-action="max" aria-label="最大化" title="最大化">□</button><button data-action="close" aria-label="关闭窗口" title="关闭窗口">×</button></div><iframe class="chartFrame"></iframe>';
   const bar=box.firstElementChild,frame=box.querySelector('iframe');
   bar.firstElementChild.insertAdjacentHTML('afterend','<button data-action="tools" hidden>'+deskIcon('sliders',14)+'工具</button>');
-  const w={box,tab,frame,page,tf,caption:bar.firstElementChild,max:false,min:false,symbol:market?.symbol,compact:page==='gold'&&!!saved?.compact};
+  const w={box,tab,frame,page,tf,market,caption:bar.firstElementChild,max:false,min:false,symbol:market?.symbol,compact:page==='gold'&&!!saved?.compact};
   tab.textContent=w.caption.textContent=frame.title=labels.get(page);
-  windows.push(w);tabs.insertBefore(tab,quick);
+  windows.push(w);strip.append(tab);
   frame.savedChart=saved;
-  frame.src=market?'/markets.html?'+new URLSearchParams(market):'/?pane=1&tf='+tf+'#'+page;
+  frame.src=instrumentURL(market,page,tf,true);
   frame.onload=()=>{
    const child=frame.contentWindow;
    child.document.addEventListener('pointerdown',()=>{if(active!==w)focusWindow(w)},true);
@@ -408,23 +421,34 @@ function startDesktop(initial){
  function newWindow(){
   const page=active?.page||'gold';
   const tf=(active?.state?.tf||active?.tf)==='M15'?'H1':'M15';
-  if(page==='markets'){
-   const params=Object.fromEntries(new URL(active.frame.contentWindow.location.href).searchParams);
-   openWindow(page,tf,{...params,tf})
-  }else openWindow(page,tf)
+  openWindow(page,tf,marketOf(active))
  }
  $('newWindow').onclick=$('emptyWindow').onclick=newWindow;
  $('tileWindows').onclick=tile;
  function navigate(page,duplicate=false){
   if(page==='replay'){timeline.open();return}
   if(!labels.has(page)||page==='markets')return;
-  const existing=windows.filter(w=>w.page===page).sort((a,b)=>b.box.style.zIndex-a.box.style.zIndex)[0];
+  const m=marketOf(active);
+  if(m&&!duplicate&&active.state){active.frame.contentWindow.switchPage(page);title(active);syncStatus();return}
+  const existing=windows.filter(w=>isSame(w,m)&&w.page===page).sort((a,b)=>b.box.style.zIndex-a.box.style.zIndex)[0];
   if(existing&&!duplicate)focusWindow(existing);
-  else openWindow(page)
+  else openWindow(page,'M15',m)
  }
  $('nav').onclick=e=>navigate(e.target.dataset.v,e.shiftKey);
  addEventListener('hashchange',()=>navigate(location.hash.slice(1)||'gold'));
- window.openMarketWindow=args=>openWindow('markets',args.tf,args);
+ window.changeInstrument=m=>{
+  if(!active){openWindow('gold','M15',m);return}
+  const w=active;
+  if(isSame(w,m))return;
+  window.clearChartLink();
+  const page=w.page,tf=w.state?.tf||w.tf;
+  const saved=w.state?snapshot(w):null;
+  if(saved){saved.customMinutes=0;delete saved.panel}
+  w.market=m;w.symbol=m?.symbol;w.state=null;w.tf=tf;
+  w.frame.savedChart=saved;
+  w.frame.src=instrumentURL(m,page,tf,true);
+  S.instrument=m;setInstrumentLabel(m)
+ };
  new ResizeObserver(()=>{
   if(tiled)tile();
   else{
@@ -440,15 +464,15 @@ function startDesktop(initial){
  }).observe(stage);
  setInterval(()=>{
   windows.forEach(title);syncStatus();
-  if(!timeline.time&&active?.state&&!active.state.cursor&&!['replay','markets'].includes(active.page))checkAlert()
+  if(!timeline.time&&active?.state&&!active.state.instrument&&!active.state.cursor&&!['replay','markets'].includes(active.page))checkAlert()
  },500);
  const saved=!location.hash&&readWorkspace();
  function restoreWorkspace(saved){
   window.mirrorPan=!!saved.mirrorPan;
   link.setAttribute('aria-pressed',String(saved.link!==false));
-  for(const v of saved.views)openWindow(v.page,v.tf,null,v);
+  for(const v of saved.views)openWindow(v.page,v.tf,parseInstrument(v.instrument),v);
   if(saved.tiled)tile();
   focusWindow(visible().sort((a,b)=>b.box.style.zIndex-a.box.style.zIndex)[0]||windows[0])
  }
- if(saved)restoreWorkspace(saved);else openWindow(initial)
+ if(saved&&!S.instrument)restoreWorkspace(saved);else openWindow(initial,Object.hasOwn(structureSeconds,params.get('tf'))?params.get('tf'):'M15',S.instrument)
 }

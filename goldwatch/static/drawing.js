@@ -34,7 +34,7 @@ const notebooks=new Map();
 function notebook(){
  const host=pane?parent:window;
  if(S.review&&host.workspaceReplay?.trainingBook)return host.workspaceReplay.trainingBook;
- return host.getGoldNotebook(S.review?'goldwatch.practice.drawings':'goldwatch.drawings.'+(S.gold.rows?.length&&S.gold.symbol||'XAUUSD'))
+ return host.getGoldNotebook(S.review?'goldwatch.practice.drawings':'goldwatch.drawings.'+(S.instrument?marketKeys(S.instrument):S.gold.rows?.length&&S.gold.symbol||'XAUUSD'))
 }
 window.getGoldNotebook=key=>{
  if(!notebooks.has(key))notebooks.set(key,createNotebook(key));
@@ -61,7 +61,7 @@ function drawingMenu(){
  const book=notebook(),canEdit=!S.review||book.items.every(o=>o.cutoff<=S.review);
  const buttons=Object.entries(drawingTools).map(([k,v])=>'<button data-tool="'+k+'">'+v+'</button>').join('');
  const menu=$('drawingMenu');
- menu.innerHTML='<strong>'+(S.review?'回放练习':'黄金画线')+'</strong><div class="drawGrid">'+buttons+
+ menu.innerHTML='<strong>'+(S.review?'回放练习':S.instrument?S.instrument.symbol+' 画线':'黄金画线')+'</strong><div class="drawGrid">'+buttons+
   '<button data-tool="magnet">'+(S.magnet?'关闭':'开启')+'吸附</button></div>'+
   '<div class="drawGrid"><button data-tool="undo" '+(!book.undo?'disabled':'')+'>撤销</button>'+
   '<button data-tool="redo" '+(!book.redo?'disabled':'')+'>重做</button>'+
@@ -91,8 +91,10 @@ function selectDrawing(tool){
 function openChartMenu(menu,button){
  const r=button.getBoundingClientRect();
  menu.style.left=clamp(r.left,4,innerWidth-216)+'px';
- menu.style.top=r.bottom+5+'px';
- menu.style.maxHeight=Math.max(80,innerHeight-r.bottom-10)+'px';
+ const above=r.top>innerHeight-r.bottom;
+ menu.style.top=above?'auto':r.bottom+8+'px';
+ menu.style.bottom=above?innerHeight-r.top+8+'px':'auto';
+ menu.style.maxHeight=Math.max(80,(above?r.top:innerHeight-r.bottom)-16)+'px';
  menu.showPopover()
 }
 function drawingPoint(p){

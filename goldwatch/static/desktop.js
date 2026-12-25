@@ -85,7 +85,7 @@ function chartContext(e){
  (editable?'<div class="penStyle"><input type="color" id="lineColor" aria-label="线条颜色"><select id="lineWidth" aria-label="线宽">'+[1,2,3,4].map(n=>'<option value="'+n+'">'+n+' px</option>').join('')+'</select></div>'+button('remove','删除标记'):''):'')+
  (S.review&&reviewHost().paper.ready?button('buyAt','模拟买入挂单…')+button('sellAt','模拟卖出挂单…'):'')+
  button('level','添加水平线')+button('replay','从这根 K 线回放')+
- (S.review?button('note','添加复盘笔记'):button('alarm','设置到价提醒'))+
+ (S.review?button('note','添加复盘笔记'):button('alarm',S.instrument?'设置收盘价预警':'设置到价提醒'))+
  button('copy','复制价格')+button('help','快捷键');
  function patch(changes){
   editDrawing('edit',notebook().items.map((o,i)=>i===hit.index?{...o,...changes}:o))
@@ -101,10 +101,12 @@ function chartContext(e){
   menu.hidePopover();
   if(act==='buyAt'||act==='sellAt')reviewHost().paper.draft(point.price,act==='buyAt'?1:-1);
   if(act==='level')editDrawing('add',[...notebook().items,{a:point,b:point,kind:'level',cutoff:S.review||0}]);
-  if(act==='replay')reviewHost().select(point.time);
+  if(act==='replay')S.instrument?instrumentReplay(point.time):reviewHost().select(point.time);
   if(act==='note')reviewHost().paper.note(point.time,point.price);
   if(act==='alarm'){
-   host.document.getElementById('alarm').click();host.document.getElementById('target').value=point.price
+   host.document.getElementById(S.instrument?'openWatch':'alarm').click();
+   const input=host.document.querySelector(S.instrument?'#watchAdd input[name=price]':'#target');
+   if(input)input.value=point.price
   }
   if(act==='copy')try{await navigator.clipboard.writeText(point.price.toFixed(2));notify('已复制价格')}catch{notify('无法访问剪贴板')}
   if(act==='help')dialog('图表快捷键','<p>空格　播放或暂停回放<br>← / →　上一步 / 下一步<br>Ctrl + Z　撤销画线<br>Ctrl + Shift + Z　重做<br>Esc　取消绘图或拖动<br>双击标题栏　最大化或还原<br>Shift + 点击模块　新开同类窗口</p>');

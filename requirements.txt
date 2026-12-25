@@ -7,3 +7,4 @@ MetaTrader5
 requests
 tzdata
 cryptography
+websocket-client>=1.8

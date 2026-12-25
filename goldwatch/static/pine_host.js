@@ -25,7 +25,7 @@ const PineHost=(()=>{
    };
    const timer=setTimeout(()=>finish({error:'运行超时，已停止'}),4500);
    bus.port1.onmessage=e=>finish(e.data);
-   frame.onload=()=>frame.contentWindow.postMessage({src,job:{code,rows,seconds,offset}},'*',[bus.port2]);
+   frame.onload=()=>frame.contentWindow.postMessage({src,job:{code,rows,seconds,offset,instrument:S.instrument}},'*',[bus.port2]);
    frame.srcdoc=doc;const node=document.createElement('div');node.hidden=true;node.attachShadow({mode:'closed'}).append(frame);document.body.append(node)
   })
  }

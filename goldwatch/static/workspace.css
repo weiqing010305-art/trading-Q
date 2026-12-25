@@ -1,0 +1,148 @@
+/* Shared surfaces and dimensions for the workspace and its chart frames. */
+:root{
+ --bg:#101011;--panel:#19191a;--raised:#262628;--line:rgb(255 255 255 / 8%);
+ --weak:#a5a5aa;--ink:#efeff0;--gold:#e5bf79;--up:#52bda0;--down:#e87980;
+ --active:rgb(229 191 121 / 11%);
+ --text:Inter,"Segoe UI",MiSans,"PingFang SC","Microsoft YaHei UI","Noto Sans SC",sans-serif;
+ --num:"Cascadia Mono",Consolas,monospace;
+ --app-height:56px;--bar-height:40px;
+}
+body{color:var(--ink);scrollbar-color:#48484b transparent}
+body :is(button,input,select,time,table,td,th,strong,b,em,span,small){font-variant-numeric:tabular-nums}
+button,input,select{border-radius:8px}
+button:where(:enabled):hover,select:hover{background-color:var(--raised)}
+button.on{background:var(--gold)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+select,input{background:var(--raised);border-color:var(--line)}
+.appBar svg:not(.brand svg),#tools svg,#windowTools svg,#drawRail svg,#chartNav svg{stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+body.desktop{--rows:var(--app-height) minmax(0,1fr) var(--bar-height);grid-template-rows:var(--rows)}
+body.desktop.timelineOpen{--rows:var(--app-height) 80px minmax(0,1fr) var(--bar-height);grid-template-rows:var(--rows)}
+body.desktop.timelineOpen.paperOpen{grid-template-rows:var(--rows) var(--paperHeight)}
+@media(min-width:951px){
+ body:not(.desktop,.inWindow){--rows:var(--app-height) minmax(0,1fr);grid-template-rows:var(--rows)}
+ body.timelineOpen:not(.desktop,.inWindow){--rows:var(--app-height) 80px minmax(0,1fr);grid-template-rows:var(--rows)}
+ body.timelineOpen.paperOpen:not(.desktop,.inWindow){grid-template-rows:var(--rows) var(--paperHeight)}
+}
+@media(max-height:820px){
+ :root{--app-height:48px;--bar-height:36px}
+}
+
+/* Instrument and views on the left, workspace-wide actions on the right. */
+body:not(.inWindow)>.appBar{
+ height:var(--app-height);min-height:0;gap:8px;padding:0 16px;
+ background:var(--panel);white-space:nowrap;flex-wrap:nowrap;overflow:visible
+}
+body>.appBar .brand{display:flex;align-items:center;font-size:18px;gap:8px;letter-spacing:1px;border:0;padding:0 8px 0 0}
+.appBar .brand svg{width:26px;height:24px}
+.appBar :is(#marketPicker,#openOverview,#aiToggle,#replayMode,#openWatch,#settings){
+ height:32px;position:static;order:0;color:#ceced1;background:transparent;
+ gap:4px;padding:0 8px;font:500 13px var(--text);border:0;flex:none
+}
+.appBar #marketPicker{display:block;text-align:left;text-overflow:ellipsis;color:var(--ink);font-weight:600;background:var(--raised);padding-inline:12px}
+.appBar #marketPicker:before{vertical-align:-3px;color:var(--weak);margin-right:8px}
+.appBar button[id]:hover{color:var(--ink);background:#303032}
+.appBar button[id][aria-expanded=true]{color:var(--gold);background:var(--active)}
+body .appBar #nav{height:100%;flex:none;gap:8px;margin:0 0 0 8px;min-width:0;scrollbar-width:none}
+body .appBar #nav button{padding:0 8px;font-size:14px;color:#bcbcc0;font-weight:500;background:transparent}
+body .appBar #nav button:hover{color:var(--ink)}
+body .appBar #nav button.on{color:var(--gold);font-weight:600}
+.appBar #nav .on:after{height:2px;inset:auto 8px 0}
+@media(max-width:1199px){
+ body:not(.inWindow)>.appBar{padding-inline:8px;gap:4px}
+ body .appBar #nav{gap:0;margin:0}
+ body .appBar #nav button{font-size:13px}
+ .appBar :is(#aiToggle,#replayMode,#openWatch){width:32px;gap:0;font-size:0}
+}
+@media(max-width:1019px){
+ body>.appBar .brand{font-size:0;gap:0;padding:0 4px}
+ .appBar #openOverview{width:32px;gap:0;font-size:0}
+ .appBar #marketPicker{max-width:140px}
+ body .appBar #nav button{padding-inline:6px}
+}
+@media(max-width:810px){
+ :root{--app-height:88px}
+ body:not(.inWindow)>.appBar{height:var(--app-height);flex-wrap:wrap;gap:0 4px;padding-top:8px}
+ body .appBar #nav{order:2;width:100%;height:40px;justify-content:space-between;overflow-x:auto}
+ body .appBar #nav button{flex:1;padding:0 4px;font-size:clamp(12px,3.35vw,14px)}
+ .appBar #marketPicker{max-width:calc(100vw - 232px);padding-inline:8px}
+ body:not(.inWindow,.desktop) #work{height:max(400px,calc(100dvh - 128px))}
+ body:not(.inWindow,.desktop).timelineOpen #work{height:max(360px,calc(100dvh - 208px))}
+ .coverage{overflow-x:auto;scrollbar-width:thin}
+}
+@media(max-width:359px){
+ body>.appBar .brand{display:none}
+ .appBar #marketPicker{max-width:calc(100vw - 196px)}
+}
+
+/* The chart owns the toolbar, so compact panes can still collapse it to zero. */
+#stage{background:#080809}
+.chartWindow,.chartWindow.focused{border-color:transparent;grid-template-rows:28px minmax(0,1fr)}
+.windowBar,.focused .windowBar{background:var(--panel);padding-left:16px}
+.windowBar span,.focused .windowBar span{color:var(--weak)}
+.focused .windowBar span{color:#dededf}
+.windowBar span:before{background:#646469}
+.windowBar button{color:var(--weak)}
+#work #tools,#subhead{padding:0 8px;gap:4px;background:var(--panel);color:#c9c9ce}
+#tools .timeframes{display:flex;align-items:center;gap:4px}
+#work #tools button{height:32px;font:500 13px var(--text);padding:0 8px;box-shadow:none;border:0;color:inherit;background:transparent}
+#work #tools .timeframes button{min-width:40px}
+#work #tools button:hover:enabled{background:var(--raised);color:var(--ink)}
+#work #tools button.on,#work #tools #studyPeriod[aria-pressed=true],#work #tools [data-c=toggleFoot]{background:var(--active);color:var(--gold)}
+#work #tools .timeframes button.on{background:var(--gold);color:#211c13;font-weight:650}
+#work #tools .sep{background:var(--line);margin-inline:4px}
+#tools .panelChoice{gap:8px;margin-inline:8px}
+#tools select,#panelChoice{background:var(--raised);color:var(--ink);border:0;border-radius:8px;height:28px}
+#work #drawRail{background:var(--panel);color:#bdbdc2;gap:4px}
+#drawRail button:hover:enabled,#chartNav button:hover{color:var(--ink);background:var(--raised)}
+#drawRail button[aria-pressed=true]{background:var(--active)}
+#chartNav,#tip,#subtip,.chartMenu,#partsMenu,#smcMenu,#returnLatest:not([hidden]){
+ background:var(--raised);color:var(--ink);border:1px solid var(--line);border-radius:8px;
+ box-shadow:0 8px 24px #0004
+}
+#partsMenu label:hover,.chartMenu button:hover:enabled,#smcMenu label:hover{background:#353537}
+#tip,#subtip{padding:8px 16px}
+.toolScroll:not([hidden]){background:var(--panel);box-shadow:none}
+.divider:after{background:#555558}
+@container plot (max-width:720px){
+ #work #tools .timeframes button{min-width:32px}
+ #work #tools button{padding-inline:6px;font-size:12px}
+}
+
+/* Keep window actions reachable independently of the scrolling tab strip. */
+#windowTabs{background:var(--panel);min-width:0;overflow:hidden}
+#openCharts{display:flex;flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin}
+#windowTabs button,#windowTabs #quickPeriod button{border:0;font:12px var(--text);padding:0 16px}
+#windowTabs .current{background:var(--raised);box-shadow:inset 0 2px var(--gold)}
+#windowTabs #quickPeriod{position:static;background:transparent;padding:0 8px;flex:none}
+#windowTabs #quickPeriod button{padding:0 8px}
+#windowTabs #quickPeriod .on{background:var(--active)}
+#windowTools{gap:4px;padding-inline:8px}
+#windowTabs #windowTools button{height:28px;color:#c2c2c6;gap:4px;border-radius:8px;padding:0 8px}
+#windowTabs #windowTools button[aria-pressed=true]{background:var(--active);color:var(--gold);box-shadow:none}
+@media(min-width:1040px){#windowTabs #windowTools button span{display:inline}}
+@media(max-width:1039px){#windowTabs #quickPeriod button{padding-inline:6px}}
+#notice:empty,.inWindow #notice{display:none}
+#notice{position:fixed;z-index:10000;left:50%;transform:translateX(-50%);bottom:16px;
+ max-width:calc(100vw - 32px);width:max-content;overflow-wrap:anywhere;pointer-events:none;
+ background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}
+.desktop #notice{bottom:calc(var(--bar-height) + 12px)}
+@media(max-width:810px){
+ .desktop #windowTabs{overflow-x:auto;scrollbar-width:thin}
+ .desktop #openCharts{min-width:112px}
+ .desktop #windowTools{gap:0;padding-inline:4px}
+ .desktop #windowTabs #windowTools button{padding-inline:4px}
+}
+
+/* Dialogs and the replay strip share the same surfaces as the chart. */
+dialog{background:var(--panel);color:var(--ink);border-color:var(--line);border-radius:16px}
+dialog::backdrop{background:#000a}
+dialog p{color:var(--weak)}
+#timeline:not([hidden]){background:var(--panel);border-color:var(--line);padding-inline:16px}
+#timeline .transport{gap:8px}
+#timeline #practice,#timeline #replayExit{background:var(--raised);border:0;color:var(--ink)}
+#timeline #practice.on{background:var(--active);color:var(--gold)}
+#timeline #tracks i{background:#353538}
+@media(max-width:810px){
+ #timeline:not([hidden]){padding-inline:8px}
+ #timeline .transport button{min-height:32px}
+}

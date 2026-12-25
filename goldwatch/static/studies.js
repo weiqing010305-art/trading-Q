@@ -108,7 +108,8 @@ const Studies=(()=>{
   if(S.page==='gold'){
    const period=document.createElement('button');period.id='studyPeriod';
    period.textContent=S.customMinutes?S.customMinutes+'分 ▾':'周期＋';
-   period.onclick=()=>open('period');btn.after(period);
+   period.setAttribute('aria-pressed',String(!!S.customMinutes));
+   period.onclick=()=>open('period');$('tools').querySelector('.timeframes').append(period);
    if(S.customMinutes)$('tools').querySelector('[data-c="'+S.tf+'"]')?.classList.remove('on')
   }
   Lab.controls(btn);mount()
@@ -124,7 +125,7 @@ const Studies=(()=>{
  const color=p=>/^#[0-9a-f]{6}$/i.test(p.color)?p.color:palette[0];
  function custom(rows){
   S.chartSeconds=structureSeconds[S.tf];S.chartLabel=S.tf;
-  S.studyForming=!!(S.review?S.forming:S.gold.rows?.length);
+  S.studyForming=!!(S.review?S.forming:S.instrument?S.liveBar&&!S.barReplay:S.gold.rows?.length);
   if(S.page!=='gold'||!S.customMinutes){resetAlerts();return rows}
   const size=S.chartSeconds=S.customMinutes*60;
   S.chartLabel=S.customMinutes+'m';resetAlerts();
@@ -136,7 +137,7 @@ const Studies=(()=>{
  }
  function period(minutes){
   if(!Number.isInteger(minutes)||minutes<1||minutes>1440)return;
-  const base=['D1','H4','H1','M15','M5','M1'].find(tf=>minutes*60%structureSeconds[tf]===0);
+  const base=['D1','H4','H1','M15','M5','M1'].find(tf=>supportedPeriod(S.instrument,tf)&&minutes*60%structureSeconds[tf]===0);
   S.customMinutes=structureSeconds[base]===minutes*60?0:minutes;
   dialogEl.close();switchPeriod(base)
  }
@@ -152,7 +153,7 @@ const Studies=(()=>{
   const tabs=[['library','指标库'],['current','图上指标 '+active().length],['templates','模板'],['alerts','组合预警']];
   tabs.push(['context','多周期与 PA'],['pine','Pine 编辑器'],['research','研究中心']);
   if(S.page==='gold')tabs.push(['period','自定义周期']);
-  dialogEl.innerHTML='<header><strong>指标中心</strong><span>XAUUSD　·　'+(S.chartLabel||S.tf)+'</span>'+action('close','×','关闭')+'</header>'+
+  dialogEl.innerHTML='<header><strong>指标中心</strong><span>'+safe(S.gold.symbol||'XAUUSD')+'　·　'+(S.chartLabel||S.tf)+'</span>'+action('close','×','关闭')+'</header>'+
    '<nav>'+tabs.map(([id,label])=>action('tab-'+id,label,'',mode===id?'selected':'')).join('')+'</nav><div id="studyBody"></div><div id="studyMessage" role="status"></div>';
   const body=$('studyBody');
   if(mode==='context')return Lab.settings(body);
@@ -432,7 +433,7 @@ const Studies=(()=>{
   if(tasks.length)return Promise.all(tasks.map(d=>d.ready))
  }
  function evaluateAlerts(data,closed){
-  if(!library().rules.length||!closed||!S.review&&!onlineGold())return;
+  if(!library().rules.length||!closed||S.barReplay||(!S.review&&!(S.instrument?S.online:onlineGold())))return;
   const values={close:S.rows.map(r=>r[4])};
   for(const {p,lines} of data)lines.forEach((a,j)=>values[p.id+'_'+j]=a);
   const end=closed-1,stamp=S.rows[end][0],replay=!!S.review;

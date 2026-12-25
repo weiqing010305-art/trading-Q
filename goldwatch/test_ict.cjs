@@ -158,3 +158,35 @@ test('纽约午夜按当地夏冬令和经纪商时差定位，缺失时不跨�
   assert.equal(nyMidnightOpen([rows[0],rows[2]],t+36000,offset),null)
  }
 });
+
+test('MB 需未扫取的失败摆动及收盘穿越，回测保留，反穿失效，多空镜像',()=>{
+ const bars=[[0,103,104,102,103],[1,103,110,103,108],[2,108,109,103,104],
+  [3,104,108,104,107],[4,107,107,97,98],[5,98,99,95,96],[6,96,103,95,97],[7,97,104,96,103]];
+ for(const rows of [bars,mirror(bars)]){
+  const up=rows===bars;
+  const zones=(n,events=[],confirmed=4)=>reverseZones(rows.slice(0,n),{
+   series,events,gaps:[],blocks:[],history:[{...source,name:'OB',up,ended:4}],
+   pivots:[{index:1,confirmed:2,high:up,p:up?110:90},{index:3,confirmed,high:up,p:up?108:92}]
+  });
+  assert.equal(zones(5).length,0);
+  assert.equal(zones(8,[],6).length,0);
+  assert.equal(zones(8,[{name:up?'扫前高':'扫前低',index:4,up:!up}]).length,0);
+  const mb=zones(6)[0];
+  assert.equal(mb.name,'MB');
+  assert.equal(mb.up,!up);
+  assert.equal(mb.index,5);
+  assert.equal(mb.firstTouch,null);
+  assert.equal(zones(7)[0].firstTouch,6);
+  assert.equal(zones(7)[0].ended,null);
+  assert.equal(zones(8)[0].ended,7)
+ }
+});
+test('MB 多空共用一个名额，同棒按原块时间，失效后恢复最近有效块',()=>{
+ const visible=vm.runInNewContext(code+'\n;visibleFlips');
+ const old={name:'MB',index:3,source:1,up:true,ended:null};
+ const fresh={...old,index:7,up:false,source:4},bb={...old,name:'BB'};
+ const list=[old,bb,fresh,{...fresh,source:2}];
+ assert.deepEqual(visible(list),[bb,fresh]);
+ fresh.ended=8;
+ assert.deepEqual(visible(list.slice(0,3)),[old,bb])
+});

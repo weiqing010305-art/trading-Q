@@ -3,6 +3,26 @@ const assert=require('node:assert/strict');
 const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
 const S={depthSeconds:3,footCount:100,profile:true,deltaProfile:true,cursor:1797308683};
 const clamp=(x,a,b)=>Math.min(b,Math.max(x,a));
+test('成交足迹按实际数量统计，保留小数价格，分钟量无买卖方向',()=>{
+ S.flowKind='trades';
+ try{
+  const {bars}=flowBuckets([[1,.000031,1,1.5],[1.2,.000031,-1,.25],[2,.000032,-1,.5]],0,5,5,.0001);
+  assert.equal(bars[0].rows.size,2);
+  assert.equal(bars[0].delta,.75);
+  assert.equal(bars[0].count,2.25);
+  assert.equal(bars[0].maxDelta,1.5);
+  assert.equal(flowBuckets([[1,23.4,0,880]],0,900,900,10).bars[0].delta,0)
+ }finally{delete S.flowKind}
+});
+test('多次拉取的相同成交编号只计一次，同毫秒的成交按编号排序',()=>{
+ const s={instrument:{symbol:'BTC-USDT-SWAP',source:'swap'},page:'gold'};
+ const merge=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'static/instrument_flow.js'),'utf8')+'\n;mergeTrades',{S:s});
+ const state={tape:new Map()},batch={feed:'swap',symbol:s.instrument.symbol,rows:[[1234,2,1,5,'10'],[1234,1,-1,1,'9']]};
+ merge(state,batch);merge(state,batch);
+ assert.equal(s.moves.length,2);
+ assert.equal(s.moves[0][1],1);
+ assert.throws(()=>merge(state,{...batch,feed:'okx'}))
+});
 const {flowBuckets,depthClusters,flowLayout,flowWindow,zoomFlowRight,quoteCvd,drawCvd,paintSummary,paintRanges,drawProfile,cvdDivergences,drawCvdDivergences}=vm.runInNewContext(fs.readFileSync(path.join(__dirname,'static/flow.js'),'utf8')+'\n;({flowBuckets,depthClusters,flowLayout,flowWindow,zoomFlowRight,quoteCvd,drawCvd,paintSummary,paintRanges,drawProfile,cvdDivergences,drawCvdDivergences})',{S,clamp,GOLD:'gold',INK:'ink',timeGuide(){},$:id=>{assert.equal(id,'subtip');return {}}});
 test('足迹按报价时间和价格分列，保留平价，排除游标之后的数据',()=>{
  const moves=[[9,50,1],[10,3000.01,0],[10,3000.02,1],[11,3000.01,-1],[20,3000.15,1],[21,4000,1]];

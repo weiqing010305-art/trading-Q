@@ -1,6 +1,6 @@
 'use strict';
 // The host supplies only the closed portion of one chart. Never query market APIs here.
-async function runGoldPine({code,rows,seconds,offset}) {
+async function runGoldPine({code,rows,seconds,offset,instrument}) {
  if(!/^\/\/@version=[56]\s*$/m.test(code)||!/\bindicator\s*\(/.test(code))throw Error('只接受声明 //@version=5 或 6 的 indicator 脚本');
  if(code.length>32000||!rows.length)throw Error('源码过长或没有已收盘 K 线');
  if(/\b(import|export|strategy|library|lookahead_on|timenow)\b|\brequest\s*\.(?!\s*security\b)/.test(code))throw Error('暂不支持外部库、策略指令、系统时间、提前引用或其他数据请求');
@@ -8,10 +8,17 @@ async function runGoldPine({code,rows,seconds,offset}) {
  // Keep secondary contexts on the same replay clock. The worker is single-use.
  if(typeof WorkerGlobalScope!=='undefined')Date.now=()=>end;
  const info={ticker:'XAUUSD',tickerid:'XAUUSD',prefix:'',currency:'USD',basecurrency:'XAU',timezone:'Etc/UTC',mintick:0.01,pricescale:100,minmove:1,pointvalue:1,session:'24x7',type:'forex',volumetype:'tick'};
+ if(instrument){
+  const {symbol,source}=instrument;
+  const crypto=['swap','okx'].includes(source);
+  Object.assign(info,{ticker:symbol,tickerid:symbol,prefix:source,basecurrency:crypto?symbol.split('-')[0]:'',
+   currency:crypto?symbol.split('-')[1]:({cn:'CNY',sina:'CNY',hk:'HKD',us:'USD'})[source]||'',
+   type:crypto?'crypto':['sina','yahoo'].includes(source)?'futures':'stock',volumetype:crypto?'base':'n/a'})
+ }
  const provider={
   async getSymbolInfo(){return info},
   async getMarketData(symbol,period,limit,start,until){
-   if(symbol!=='XAUUSD')throw Error('仅支持本图 XAUUSD');
+   if(symbol!==info.ticker)throw Error('仅支持当前标的');
    const step=/^1?D$/i.test(period)?86400:/^\d+$/.test(period)?+period*60:0;
    if(!step||step<seconds||step%seconds||step>86400)throw Error('周期需为图表周期的整数倍且不超过日线');
    const blocks=step===seconds?rows:StudyMath.aggregate(rows,step,offset);
@@ -20,7 +27,7 @@ async function runGoldPine({code,rows,seconds,offset}) {
    return limit?bars.slice(-limit):bars
   }
  };
- const runtime=new PineTS(provider,'XAUUSD',tf,rows.length,undefined,end);
+ const runtime=new PineTS(provider,info.ticker,tf,rows.length,undefined,end);
  runtime.setMaxLoops(200000);
  runtime.setExecutionTimeout?.(2800);
  const ctx=await runtime.run(code);

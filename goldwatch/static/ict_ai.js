@@ -1,6 +1,4 @@
 'use strict';
-const researchModes={pa:'PA 分析',ict:'ICT 解盘',dual:'双体系验证'};
-const researchCost={pa:2,ict:1,dual:3};
 
 // Match the chart's 1500-bar closed prefix. Never inspect the right side of a replay.
 function ictFacts(rows,seconds){
@@ -23,17 +21,6 @@ function currentStructure(t){
  if(!snap.target||snap.target.tf!==t.tf||snap.target.stamp!==t.stamp||snap.target.source!==t.source||snap.target.close!==t.close)
   throw Error('图表已变化，请等待快照更新。');
  return ictFacts(snap.state.rows.slice(Math.max(0,snap.end-1500),snap.end),structureSeconds[t.tf])
-}
-function ictPreview(){
- if(ai.mode==='pa'||(aiSame(ai.job)&&ai.job.structure))return '';
- try{
-  const f=currentStructure(aiTarget());
-  if(f.range){
-   const [lo,hi]=f.range,mid=(lo+hi)/2,p=f.ohlc[3];
-   f.range={mid,location:p<lo||p>hi?'区间外':p>mid?'溢价':p<mid?'折价':'均衡'}
-  }
-  return '<div class="ictPreview">'+ictFactsView(f,true)+'</div>'
- }catch(e){return '<small>'+safe(e.message)+'</small>'}
 }
 function researchIcon(name){
  const paths={
