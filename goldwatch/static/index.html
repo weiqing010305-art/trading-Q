@@ -17,6 +17,8 @@
 <link rel="stylesheet" href="lab.css?v=lab1">
 <link rel="stylesheet" href="studies.css?v=lab1">
 <link rel="stylesheet" href="workspace.css?v=1">
+<link rel="stylesheet" href="terminal-polish.css?v=1">
+<link rel="stylesheet" href="terminal-ui.css">
 </head>
 <body>
 <header class="appBar">
@@ -26,6 +28,7 @@
  <nav id="nav" aria-label="看盘视图"><button data-v="gold" class="on">综合看盘</button><button data-v="flow">足迹与深度</button><button data-v="pa">PA 诊断</button><button data-v="analysis">结构分析</button><button data-v="brief">黄金简报</button></nav>
 
  <div class="push"></div>
+ <button id="commands" aria-label="快捷命令" aria-keyshortcuts="Control+k Meta+k" aria-haspopup="dialog" title="快捷命令 · Ctrl K"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><span>快捷命令</span><kbd>Ctrl K</kbd></button>
  <button id="openOverview" aria-haspopup="dialog" aria-label="市场总览" title="市场总览">市场总览</button>
  <button id="aiToggle" aria-label="AI 分析" aria-controls="aiDock" aria-expanded="false" title="打开右侧 AI 分析窗口"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M11 3v14M5 12l3-4"/></svg>AI 分析</button>
  <button id="replayMode" aria-expanded="false" aria-controls="timeline" aria-label="回放" title="回放"><svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" fill="none" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg><span id="replayLabel">回放</span></button>
@@ -133,6 +136,15 @@
  </section>
 </aside>
 <div id="notice" role="status"></div>
+<dialog id="palette" aria-label="快捷命令">
+ <div class="commandSearch">
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+  <input id="commandQuery" type="text" role="combobox" aria-label="搜索命令" aria-expanded="true" aria-controls="commandList" aria-autocomplete="list" placeholder="搜索功能、周期或常用标的…" autocomplete="off" autofocus>
+  <button id="commandClose" aria-label="关闭命令面板">Esc</button>
+ </div>
+ <div id="commandList" role="listbox" aria-label="可用命令"></div>
+ <footer><span id="commandContext"></span><span>↑ ↓ 选择　↵ 执行</span></footer>
+</dialog>
 <dialog id="modal"></dialog>
 <div id="smcMenu" popover aria-label="结构图层">
  <strong>结构图层 <small id="smcLayerState">等待图表</small></strong>
@@ -195,7 +207,9 @@
 <script src="practice.js?v=lab1"></script>
 <script src="desktop.js?v=lab1"></script>
 <script src="timeline.js?v=lab1"></script>
-<script src="windows.js?v=lab1"></script>
-<script src="dashboard.js?v=mb1"></script>
-<script src="market_center.js"></script>
+<script src="vendor/terminal/ui.js"></script>
+<script src="terminal-ui.js"></script>
+<script src="windows.js?v=desk4"></script>
+<script src="dashboard.js?v=desk4"></script>
+<script src="market_center.js?v=desk4"></script>
 </body></html>

@@ -2,6 +2,20 @@
 (()=>{
  const center=$('marketCenter');
  let view='',timer=0,revision=0,scope='all',tf='D1',query='',sort='default',desc=true,board=[],watch;
+ const favKey='goldwatch.overview.favorites';
+ let favorites=new Set(),pageIndex=0,pageSize=20;
+ try{favorites=new Set(JSON.parse(localStorage.getItem(favKey)||'[]'))}catch{}
+ const table=TerminalUI.createTable({
+  data:[],state:{},onStateChange:()=>{},autoResetPageIndex:false,
+  columns:[
+   {id:'symbol',accessorFn:r=>r.symbol,filterFn:({original:r},id,filter)=>
+    (filter.scope==='all'||(filter.scope==='favorites'?favorites.has(marketKeys(r)):filter.scope===r.source))&&
+    (r.name+r.symbol).toUpperCase().includes(filter.search)},
+   ...['price','change'].map(id=>({id,accessorFn:r=>r[id]??undefined,sortUndefined:'last',sortingFn:'basic'}))
+  ],
+  getCoreRowModel:TerminalUI.getCoreRowModel(),getFilteredRowModel:TerminalUI.getFilteredRowModel(),
+  getSortedRowModel:TerminalUI.getSortedRowModel(),getPaginationRowModel:TerminalUI.getPaginationRowModel()
+ });
  const fmtValue=n=>n==null?'—':fmt(n,n<.1?7:n<10?4:n<1000?3:2);
  const percent=n=>n==null?'—':(n>0?'+':'')+fmt(n,2)+'%';
  const side=n=>n>0?'up':n<0?'down':'flat';
@@ -28,33 +42,51 @@
  $('openWatch').onclick=()=>open('watch');
  center.onclose=()=>{clearTimeout(timer);revision++;view='';center.replaceChildren()};
  function overview(){
-  const options=['all','mt5','cn','hk','us','sina','yahoo','okx','swap'];
+  const options=['all','favorites','mt5','cn','hk','us','sina','yahoo','okx','swap'];
   $('mcContent').innerHTML='<div class="mcTitle"><div><h2>跨市场行情</h2><span class="mcNote">对比上根收盘 · 无报价时显示收盘价 · 北京时间</span></div>'+
    '<div class="mcFilters"><input id="mcFilter" type="search" aria-label="筛选标的" placeholder="筛选名称或代码"><select id="mcTF" aria-label="对比周期"><option value="D1">日线</option><option value="M15">15 分钟</option></select></div></div>'+
-   '<div id="mcScope">'+options.map(s=>'<button data-scope="'+s+'" aria-pressed="'+(s===scope)+'">'+market(s)+'</button>').join('')+'</div>'+
+   '<div id="mcScope">'+options.map(s=>'<button data-scope="'+s+'" aria-pressed="'+(s===scope)+'">'+(s==='favorites'?'☆ 自选':market(s))+'</button>').join('')+'</div>'+
    '<div id="mcStats"></div><div class="mcScroll"><table id="marketTable"><thead><tr><th>标的</th><th>市场</th>'+
    '<th><button data-sort="price">最新价</button></th><th><button data-sort="change">涨跌幅</button></th><th>近 20 根</th><th>报价 / K 线起点</th><th>来源</th><th>状态</th></tr></thead><tbody id="mcBody"></tbody></table></div>'+
-   '<div class="mcBottom"><span id="mcCoverage" role="status"></span><span>选择标的可在当前图表打开 · 不同市场收盘时间各异</span></div>';
+   '<div class="mcBottom"><span id="mcCoverage" role="status"></span><div id="mcPages">'+
+   '<select id="mcSize" aria-label="每页标的数"><option value="10">10 条</option><option value="20">20 条</option><option value="0">全部</option></select>'+
+   '<button id="mcPrev" aria-label="上一页">‹</button><output id="mcPage"></output><button id="mcNext" aria-label="下一页">›</button></div></div>';
+  function resetPage(index=0){
+   pageIndex=index;center.querySelector('.mcScroll').scrollTop=0;renderBoard()
+  }
+  $('mcSize').value=pageSize;
+  $('mcSize').onchange=e=>{pageSize=+e.target.value;resetPage()};
+  $('mcPrev').onclick=()=>resetPage(pageIndex-1);
+  $('mcNext').onclick=()=>resetPage(pageIndex+1);
   $('mcTF').value=tf;$('mcFilter').value=query;
-  $('mcFilter').oninput=e=>{query=e.target.value;renderBoard()};
-  $('mcTF').onchange=e=>{tf=e.target.value;board=[];renderBoard();refreshBoard()};
+  $('mcFilter').oninput=e=>{query=e.target.value;resetPage()};
+  $('mcTF').onchange=e=>{tf=e.target.value;board=[];resetPage();refreshBoard()};
   $('mcScope').onclick=e=>{
    if(!e.target.dataset.scope)return;
    scope=e.target.dataset.scope;
    for(const b of $('mcScope').children)b.setAttribute('aria-pressed',b.dataset.scope===scope);
-   renderBoard()
+   resetPage()
   };
   for(const b of center.querySelectorAll('[data-sort]'))b.onclick=()=>{
-   desc=sort===b.dataset.sort?!desc:true;sort=b.dataset.sort;renderBoard()
+   if(sort!==b.dataset.sort){sort=b.dataset.sort;desc=true}
+   else if(desc)desc=false;
+   else sort='default';
+   resetPage()
   };
   $('mcBody').onclick=e=>{
    const row=e.target.closest('tr[data-row]');if(!row)return;
    const item=board[+row.dataset.row],m=parseInstrument(item);
+   if(e.target.closest('.mcStar')){
+    const key=marketKeys(item);
+    if(favorites.has(key))favorites.delete(key);else favorites.add(key);
+    try{localStorage.setItem(favKey,JSON.stringify([...favorites]))}catch{$('mcTime').textContent='自选仅本次有效'}
+    renderBoard();return
+   }
    center.close();
    if(window.changeInstrument)window.changeInstrument(m);
    else location.assign(instrumentURL(m,S.page,S.tf,false))
   };
-  board=[];renderBoard();refreshBoard()
+  board=[];resetPage();refreshBoard()
  }
  async function refreshBoard(){
   clearTimeout(timer);const id=++revision;
@@ -93,8 +125,18 @@
   return r.stale||r.price==null?'暂缺':'收盘'
  }
  function renderBoard(){
-  const rows=board.filter(r=>(scope==='all'||scope===r.source)&&(r.name+r.symbol).toUpperCase().includes(query.trim().toUpperCase()));
-  if(sort!=='default')rows.sort((a,b)=>a[sort]==null?b[sort]==null?0:1:b[sort]==null?-1:(desc?-1:1)*(a[sort]-b[sort]));
+  const size=pageSize||Math.max(1,board.length);
+  table.setOptions(old=>({...old,data:board,state:{
+   columnFilters:[{id:'symbol',value:{scope,search:query.trim().toUpperCase()}}],
+   sorting:sort==='default'?[]:[{id:sort,desc}],pagination:{pageIndex,pageSize:size}
+  }}));
+  const rows=table.getFilteredRowModel().rows.map(r=>r.original);
+  const pages=Math.max(1,table.getPageCount());
+  if(pageIndex>=pages){pageIndex=pages-1;return renderBoard()}
+  $('mcPrev').disabled=!pageIndex;
+  $('mcNext').disabled=pageIndex+1>=pages;
+  $('mcPage').value=(pageIndex+1)+' / '+pages;
+  $('mcScope').querySelector('[data-scope=favorites]').textContent='★ 自选 '+favorites.size;
   for(const b of center.querySelectorAll('[data-sort]')){
    const on=b.dataset.sort===sort;
    b.parentElement.setAttribute('aria-sort',on?(desc?'descending':'ascending'):'none');
@@ -109,13 +151,39 @@
    '<strong><em class="up">上涨 '+up+'</em>　平盘 '+flat+'　<em class="down">下跌 '+down+'</em></strong>'+
    '<div class="mcBar"><i style="flex:'+up+'"></i><i style="flex:'+flat+'"></i><i style="flex:'+down+'"></i></div></div>'+
    stat('涨跌幅最高',winner)+stat('涨跌幅最低',loser);
-  const focused=document.activeElement?.closest('#mcBody tr')?.dataset.row;
-  $('mcBody').innerHTML=rows.map(r=>'<tr data-row="'+board.indexOf(r)+'"><td><button><b>'+safe(r.name)+'</b><small>'+safe(r.symbol)+'</small><small class="inlineMarket">'+market(r.source)+'</small></button></td><td>'+market(r.source)+'</td>'+
-   '<td>'+fmtValue(r.price)+'</td><td class="'+side(r.change)+'">'+percent(r.change)+'</td><td>'+line(r)+'</td><td>'+(r.quoteAt?clock(r.quoteAt):at(r.stamp))+'</td><td>'+safe(r.provider||(r.source==='mt5'?'MT5':'—'))+'</td>'+
-   '<td title="获取时间 '+clock(r.fetched)+'">'+status(r)+'</td></tr>').join('')||
-   '<tr><td colspan="8">'+(board.length?'没有匹配标的，试试其他分类。':'正在获取行情…')+'</td></tr>';
-  if(focused)$('mcBody').querySelector('tr[data-row="'+focused+'"] button')?.focus({preventScroll:true});
-  $('mcCoverage').textContent='显示 '+rows.length+' 个标的 · '+(rows.length-valid.length)+' 个未计入统计'
+  const body=$('mcBody'),old=new Map(Array.from(body.rows,tr=>[tr.dataset.key,tr]));
+  const focused=document.activeElement?.closest('#mcBody button');
+  table.getRowModel().rows.forEach(({original:r,index},i)=>{
+   const key=marketKeys(r),starred=favorites.has(key);
+   let tr=old.get(key);
+   if(!tr){
+    tr=document.createElement('tr');tr.dataset.key=key;
+    tr.innerHTML='<td><div class="mcName"><button class="mcOpen"><b></b><small></small><small class="inlineMarket"></small></button><button class="mcStar"></button></div></td><td></td><td></td><td></td><td></td><td></td><td></td><td><span class="mcQuoteState"></span></td>'
+   }
+   old.delete(key);tr.dataset.row=index;
+   const [name,venue,price,change,spark,time,provider,state]=tr.cells;
+   const star=name.querySelector('.mcStar');
+   star.textContent=starred?'★':'☆';star.setAttribute('aria-pressed',String(starred));
+   star.setAttribute('aria-label',(starred?'移出自选 ':'加入自选 ')+r.name);
+   name.querySelector('b').textContent=r.name;
+   name.querySelector('small').textContent=r.symbol;
+   name.querySelector('.inlineMarket').textContent=venue.textContent=market(r.source);
+   price.textContent=fmtValue(r.price);change.textContent=percent(r.change);change.className=side(r.change);
+   spark.innerHTML=line(r);
+   time.textContent=r.quoteAt?clock(r.quoteAt):at(r.stamp);
+   provider.textContent=r.provider||(r.source==='mt5'?'MT5':'—');
+   state.dataset.tip='获取时间 '+clock(r.fetched);
+   state.firstChild.dataset.state=r.stale?'stale':r.price==null?'missing':'normal';
+   state.firstChild.textContent=status(r);
+   if(body.rows[i]!==tr)body.insertBefore(tr,body.rows[i]||null)
+  });
+  for(const tr of old.values())tr.remove();
+  if(!rows.length){
+   const empty=body.insertRow().insertCell();empty.colSpan=8;
+   empty.textContent=!board.length?'正在获取行情…':scope==='favorites'&&!favorites.size?'点击标的旁的星号加入自选':'没有匹配标的，试试其他分类。'
+  }
+  if(focused&&document.activeElement!==focused)(focused.isConnected?focused:$('mcFilter')).focus({preventScroll:true});
+  $('mcCoverage').textContent='共 '+rows.length+' 个标的'+(valid.length!==rows.length?' · '+(rows.length-valid.length)+' 个未计入统计':'')
  }
  function watchView(){
   const current=typeof aiChart==='function'?aiChart():null;

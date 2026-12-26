@@ -28,7 +28,7 @@ mt = Gold()
 hub = Hub(mt)
 board_quotes = Quotes()
 watch = Watch(hub)
-PORT = 8876
+PORT = int(os.environ.get("GOLDWATCH_PORT", "8876"))
 URL = f'http://127.0.0.1:{PORT}'
 STOP = ROOT / 'local' / 'stop.request'
 

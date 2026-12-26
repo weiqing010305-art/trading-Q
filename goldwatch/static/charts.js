@@ -1,6 +1,6 @@
 'use strict';
 const $=s=>document.getElementById(s);
-const UP='#52bda0',DN='#e87980',GRID='#ffffff0e',INK='#ababaf',GOLD='#f4c673';
+const UP='#52bda0',DN='#e87980',GRID='#ffffff10',INK='#b7b7bb',GOLD='#f4c673';
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
 const fmt=(v,n=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{minimumFractionDigits:n,maximumFractionDigits:n}):'—';
 const px=v=>fmt(v,S.precision??2);
@@ -11,7 +11,7 @@ const dt=t=>{
 };
 const hh=t=>dt(t).slice(11,16);
 const tm=t=>dt(t).slice(11,19);
-const mono='Consolas,monospace';
+const mono='Cascadia Mono,Consolas,monospace';
 function indicatorColor(ctx){return ctx.light?'#5054bb':GOLD}
 function surface(id){
  const el=$(id),W=el.clientWidth,H=el.clientHeight,d=Math.min(devicePixelRatio||1,2);

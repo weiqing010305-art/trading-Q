@@ -285,13 +285,11 @@ function startDesktop(initial){
   tiled=true
  }
  function syncStatus(){
-  const doc=active?.frame.contentDocument;
   const current=marketOf(active);
   if(marketKeys(current)!==marketKeys(S.instrument)){S.instrument=current;setInstrumentLabel(current)}
   quick.querySelector('[data-period="H4"]').hidden=!supportedPeriod(current,'H4');
   quick.hidden=!active?.compact||active.max||!active?.state||!['gold','analysis','pa'].includes(active.page);
   for(const el of quick.children)el.classList.toggle('on',!active?.state?.customMinutes&&el.dataset.period===active?.state?.tf);
-  if(!S.msgid)$('notice').textContent=doc?.getElementById('notice')?.textContent||'';
   for(const b of $('nav').children)b.classList.toggle('on',b.dataset.v===active?.page);
   if(active?.state){
    const s=active.state;
@@ -363,16 +361,22 @@ function startDesktop(initial){
    w.caption.textContent=w.tab.textContent=w.frame.title=name;
    w.tab.title=name
   }
+  if(!w.min)terminal.updateQuote(w.box,s);
  }
  function openWindow(page,tf='M15',market=null,saved=null){
   const box=document.createElement('section'),tab=document.createElement('button');
   box.className='chartWindow';
-  box.innerHTML='<div class="windowBar"><span></span><button data-action="min" aria-label="最小化" title="最小化">−</button><button data-action="max" aria-label="最大化" title="最大化">□</button><button data-action="close" aria-label="关闭窗口" title="关闭窗口">×</button></div><iframe class="chartFrame"></iframe>';
+  box.innerHTML='<div class="windowBar"><span class="windowCaption"></span><span class="windowSource" aria-label="行情状态"></span><button data-action="min" aria-label="最小化" title="最小化">−</button><button data-action="max" aria-label="最大化" title="最大化">□</button><button data-action="close" aria-label="关闭窗口" title="关闭窗口">×</button></div><iframe class="chartFrame"></iframe>';
   const bar=box.firstElementChild,frame=box.querySelector('iframe');
   bar.firstElementChild.insertAdjacentHTML('afterend','<button data-action="tools" hidden>'+deskIcon('sliders',14)+'工具</button>');
   const w={box,tab,frame,page,tf,market,caption:bar.firstElementChild,max:false,min:false,symbol:market?.symbol,compact:page==='gold'&&!!saved?.compact};
   tab.textContent=w.caption.textContent=frame.title=labels.get(page);
   windows.push(w);strip.append(tab);
+  terminal.sortableTab(tab,strip,()=>{
+   const order=Array.from(strip.children);
+   windows.sort((a,b)=>order.indexOf(a.tab)-order.indexOf(b.tab));
+   if(tiled)tile()
+  });
   frame.savedChart=saved;
   frame.src=instrumentURL(market,page,tf,true);
   frame.onload=()=>{
@@ -445,6 +449,10 @@ function startDesktop(initial){
   const saved=w.state?snapshot(w):null;
   if(saved){saved.customMinutes=0;delete saved.panel}
   w.market=m;w.symbol=m?.symbol;w.state=null;w.tf=tf;
+  w.box.querySelector('.barQuote')?.remove();
+  const source=w.box.querySelector('.windowSource');
+  source.textContent=source.dataset.tip='等待行情';source.dataset.tone='normal';
+  w.caption.textContent=marketTitle(m)+' · '+tf;
   w.frame.savedChart=saved;
   w.frame.src=instrumentURL(m,page,tf,true);
   S.instrument=m;setInstrumentLabel(m)

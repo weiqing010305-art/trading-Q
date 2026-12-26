@@ -2,6 +2,10 @@
 
 Windows 本地只读看盘工具，默认使用 MT5 XAUUSD。支持结构分析、历史回放、PA_Agent 诊断和多市场行情。
 
+## 界面精修版
+
+查看 [UI 精修说明](docs/UI-REFINEMENT.md) 和 [界面测试截图](docs/ui-preview/)。新目录可使用 `start_goldwatch_refined.cmd`（本地 8877 端口）启动。
+
 ## 结构分析教程
 
 - [金衡结构识别图解 · PDF](docs/金衡结构识别图解.pdf) 可在线阅读或打印。第 16 页汇总了各标记的确认和消失条件。

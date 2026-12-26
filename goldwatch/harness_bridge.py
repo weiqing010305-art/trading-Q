@@ -1,6 +1,7 @@
 """Read-only DSH stdio bridge. Live tools require the explicit analysis overlay."""
 from http.client import HTTPConnection, HTTPException
 import json
+import os
 import sys
 import re
 import threading
@@ -36,7 +37,7 @@ LIVE = dict(TOOL,description='金衡实时市场总览。仅为代表标的，�
 
 
 def request_json(path):
-    client = HTTPConnection('127.0.0.1',8876,timeout=16)
+    client = HTTPConnection('127.0.0.1', int(os.environ.get('GOLDWATCH_PORT', '8876')), timeout=16)
     try:
         client.request('GET',path)
         response = client.getresponse()

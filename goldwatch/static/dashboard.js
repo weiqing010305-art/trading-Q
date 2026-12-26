@@ -45,8 +45,9 @@ function onlineGold(){return S.online&&S.gold.live}
 const dot=ok=>'<i class="dot '+(ok?'good':'warn')+'"></i>';
 const safe=x=>String(x).replace(/[&<>"']/g,v=>'&#'+v.charCodeAt(0)+';');
 function notify(msg){
- $('notice').textContent=msg;clearTimeout(S.msgid);
- S.msgid=setTimeout(()=>{$('notice').textContent='';S.msgid=null},8000)
+ if(pane){
+  if(frameElement.closest('.focused'))parent.terminal.notice(msg)
+ }else terminal.notice(msg)
 }
 function btn(k,label,on=false,title=''){
  return '<button type="button" data-c="'+k+'" class="'+(on?'on':'')+'" title="'+title+'" aria-label="'+(title||label.replace(/<[^>]+>/g,''))+'">'+label+'</button>'
@@ -544,6 +545,7 @@ if(chatOnly){
 }
 
 if(!chatOnly){
+ terminal.start();
  if(!pane&&location.hash==='#replay')workspaceReplay.open();
  setupStudio()
 }

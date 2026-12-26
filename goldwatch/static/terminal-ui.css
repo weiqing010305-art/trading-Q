@@ -1,0 +1,128 @@
+/* Compact quote strip and command bar */
+body .appBar #nav {flex-shrink:1}
+.appBar #commands {
+ display:inline-flex;align-items:center;justify-content:center;flex:none;gap:8px;
+ height:32px;padding:0 8px;color:#cccdd0;font:13px var(--text);border:1px solid #414246;
+}
+#commands kbd,#commandClose {
+ font:11px var(--num);color:var(--weak);background:#242528;border:1px solid #444549;
+ padding:2px 5px;border-radius:4px
+}
+body .appBar #commands:hover {color:var(--gold);border-color:#887451}
+.chartWindow {container:terminal / inline-size}
+.chartWindow,.chartWindow.focused {grid-template-rows:40px minmax(0,1fr)}
+.windowBar,.focused .windowBar {background:#161719}
+.windowBar .windowCaption {flex:0 1 auto;padding-right:14px;font-size:13px}
+.windowBar .windowSource {
+ margin-left:auto;flex:0 0 auto;display:flex;gap:6px;align-items:center;
+ font:12px var(--text);padding-right:12px;border-right:1px solid var(--line)
+}
+.windowBar .windowSource:before {content:"";width:6px;height:6px;display:inline-block;border-radius:50%;background:currentColor;margin:0}
+.focused .windowBar .windowSource:before {background:currentColor}
+.windowBar .windowCaption:before {display:none}
+.barQuote:not([hidden]) {display:flex;align-items:center;gap:12px;white-space:nowrap;line-height:1;border-left:1px solid var(--line);padding-left:16px;flex:none}
+.barQuote[data-side=up] {--price:var(--up)}
+.barQuote[data-side=down] {--price:var(--down)}
+.barQuote[data-side=flat] {--price:var(--ink)}
+.barQuote number-flow {font:600 17px/1 var(--num);color:var(--price);font-variant-numeric:tabular-nums}
+.barQuote b {font:600 12px var(--num);color:var(--price)}
+.barQuote time {font:12px var(--text);color:var(--weak);margin-left:12px}
+.barRange {display:flex;align-items:center;gap:10px;margin-left:12px}
+.barRange small {font:12px var(--num);color:#bdbec2}
+.barRange i {position:relative;width:92px;height:3px;background:#45474b;border-radius:2px}
+.barRange i:after {content:"";position:absolute;width:3px;height:11px;border-radius:1px;top:-4px;left:var(--where);transform:translateX(-50%);background:var(--price)}
+@container terminal (max-width:1100px){.barRange{display:none}}
+@container terminal (max-width:870px){.barQuote time{display:none}}
+@container terminal (max-width:700px){.barQuote:not([hidden]){display:none}}
+@container terminal (max-width:470px){.windowBar .windowSource{font-size:11px;padding:0 4px;gap:4px;margin-right:2px}.windowBar .windowCaption{padding-right:2px;font-size:12px}}
+@container terminal (max-width:360px){.windowBar .windowSource{display:none}}
+#openCharts button.moving {opacity:.5}
+#openCharts button.insertLeft {box-shadow:inset 3px 0 var(--gold)}
+#openCharts button.insertRight {box-shadow:inset -3px 0 var(--gold)}
+
+/* Local command palette */
+#palette {padding:0;background:#1b1c1e;color:var(--ink);width:min(560px,94vw);max-width:none;
+ margin:clamp(16px,12dvh,120px) auto auto;box-shadow:0 18px 80px #0009;overflow:hidden}
+#palette::backdrop {background:#06070999;backdrop-filter:blur(3px)}
+#palette .commandSearch,#palette footer {display:flex;align-items:center;gap:12px;padding:12px 18px}
+#palette .commandSearch {border-bottom:1px solid #36373a;color:var(--gold)}
+#palette #commandQuery {flex:1;min-width:0;font:16px var(--text);padding:6px 0;background:transparent;outline:none;border:0;cursor:text}
+#commandList {max-height:52dvh;overflow:auto;padding:8px;color:var(--weak);font:14px/2.5 var(--text);overscroll-behavior:contain;scrollbar-width:thin}
+#commandList small {display:block;padding:2px 12px;font-size:12px;color:#a3a4a9}
+#commandList [role=option] {display:flex;align-items:center;gap:12px;line-height:40px;padding:0 12px;border-radius:6px;color:#e1e2e5;cursor:pointer}
+#commandList svg {width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;opacity:.82}
+#commandList small:not(:first-child) {border-top:1px solid var(--line);margin-top:6px;padding-top:8px}
+#commandList [aria-selected=true] {background:#373127;color:#f2ce8b}
+#commandList [aria-selected=true]:after {content:"↵";font-size:18px;margin-left:auto}
+#palette footer {position:static;height:auto;border-top:1px solid var(--line);background:#17181a;justify-content:space-between;font:12px var(--text);color:var(--weak)}
+#commandContext {font:12px var(--num);color:var(--gold)}
+.terminalTip {position:fixed;z-index:100000;pointer-events:none;max-width:min(320px,88vw);padding:7px 10px;
+ font:12px/1.6 var(--text);color:#eeeef1;background:#28292d;border:1px solid #46474a;border-radius:6px;box-shadow:0 4px 14px #0005;overflow-wrap:anywhere}
+body #notice:not(:empty) {left:auto;right:16px;transform:none;background:none;padding:0;border:none;pointer-events:auto;
+ width:min(350px,calc(100vw - 32px));display:flex;flex-direction:column-reverse;gap:0}
+#notice>div {display:flex;align-items:center;padding:10px 10px 10px 14px;gap:12px;background:#252629;border:1px solid #434449;
+ border-left:3px solid var(--gold);border-radius:8px;line-height:1.6;box-shadow:0 6px 24px #0005}
+#notice>div:first-child {z-index:4}
+#notice>div:nth-child(2) {z-index:3;--step:1}
+#notice>div:nth-child(3) {z-index:2;--step:2}
+#notice>div:nth-child(4) {z-index:1;--step:3}
+#notice>div+div {margin-bottom:8px}
+#notice:not(:hover,:focus-within)>div+div {position:absolute;bottom:calc(var(--step)*7px);inset-inline:calc(var(--step)*8px);margin:0;height:100%;overflow:hidden}
+#notice button {margin-left:auto;color:var(--weak);font-size:18px;flex:none;width:26px;height:26px;padding:0}
+
+/* Market board */
+#mcScope [data-scope=favorites] {color:var(--gold)}
+#mcScope button {flex-shrink:0;scroll-snap-align:start}
+#mcScope {scroll-snap-type:x proximity}
+#marketTable .mcName,#mcPages {display:flex;align-items:center;gap:8px}
+#marketTable .mcName .mcStar {order:-1;width:28px;height:32px;justify-content:center;align-items:center;color:#97989e;font:19px var(--text)}
+#marketTable .mcStar:is(:hover,[aria-pressed=true]) {color:var(--gold)}
+#marketTable .mcOpen {text-align:left;align-items:flex-start}
+#mcPages {color:#cdced3;font:12px var(--num)}
+#mcPages button {padding:0;width:30px;height:30px;font:20px var(--text);border:1px solid #3b3c40}
+#mcPages output {min-width:44px;text-align:center}
+#marketCenter #mcSize {min-height:30px;height:30px;padding:0 6px;font-size:12px}
+#marketTable .mcSpark {width:106px;height:30px}
+#marketTable th:first-child {padding-left:52px}
+#mcStats {border:1px solid var(--line);background:#191a1c}
+#mcStats>div:not(:first-child) strong {justify-content:space-between}
+#mcStats em {font-size:19px}
+@media(max-width:1340px){
+ .appBar #commands span {display:none}
+}
+@media(max-width:1240px){
+ .appBar #commands kbd {display:none}
+ .appBar #commands {width:32px;padding:0;border:0}
+}
+@media(max-width:820px){
+ #marketTable :is(th,td):nth-child(2) {display:none}
+ #marketTable .inlineMarket {display:block;font:10px/12px var(--text)}
+ #marketTable .mcSpark {width:clamp(45px,calc(100vw - 350px),100px)}
+ #marketTable :is(th,td):nth-child(5) {padding-inline:3px;text-align:center}
+ #marketTable .mcName {gap:2px}
+ #marketTable th:first-child {padding-left:34px}
+ #marketTable .mcName .mcStar {width:24px}
+ #marketTable td .mcOpen {width:84px;white-space:normal;overflow-wrap:anywhere}
+ #mcPages {gap:4px}
+ #mcCoverage {font-size:11px}
+ #marketCenter .mcBottom {gap:4px;padding:8px 0}
+ #marketCenter #mcStats {padding-block:10px;margin:4px 0 12px}
+ #marketCenter #mcStats em {font-size:15px}
+}
+@media(max-width:810px){
+ body .appBar #marketPicker {max-width:calc(100vw - 268px);padding-inline:6px}
+ body .appBar #marketPicker[data-status] {height:38px;line-height:16px}
+ #marketPicker[data-status]:after {content:attr(data-status);display:block;font:10px/13px var(--text);color:var(--weak);overflow:hidden;text-overflow:ellipsis}
+ #marketPicker[data-tone=warn]:after {color:var(--gold)}
+ #marketPicker[data-tone=live]:after {color:var(--up)}
+ #palette #commandQuery {font-size:14px}
+}
+@media(max-width:375px){
+ body>.appBar .brand {display:none}
+ body .appBar #marketPicker {max-width:calc(100vw - 232px)}
+}
+@media(prefers-reduced-motion:no-preference){
+ #palette[open],#notice>div:first-child {animation:terminal-in .14s ease-out}
+ #notice>div {transition:margin .18s ease-out}
+ @keyframes terminal-in {from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+}
